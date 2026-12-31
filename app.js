@@ -1369,23 +1369,24 @@
     } else if (cloudMode) {
       var partBtns = '';
       pm.parts.forEach(function (pt, idx) {
+        if (pt.chapterNo) return; // 章节分册由左侧 24 章目录直接选择
         partBtns += '<button class="btn btn-xs ' + (ui.cloudPartIdx === idx ? 'btn-primary' : '') + '" data-cloud-part="' + idx + '">' +
-          esc(pt.label) + '（PDF ' + pt.startPage + '–' + pt.endPage + '页 · ' + esc(pt.chapters) + '）</button>';
+          esc(pt.label) + '（PDF ' + pt.startPage + '–' + pt.endPage + '页）</button>';
       });
       var hit = findCloudPartForPage(ui.pdfPage);
       var hasUrl = !!ui.cloudUrl;
       viewerHtml =
-        '<div class="pdf-toolbar" style="margin-bottom:8px;align-items:center;gap:6px"><span class="text-xs muted" style="font-weight:700">☁️ 云端教材分册（私有存储桶，仅你账号可读）：</span>' + partBtns + '</div>' +
+        '<div class="pdf-toolbar" style="margin-bottom:8px;align-items:center;gap:6px;justify-content:space-between"><span class="text-xs muted" style="font-weight:700">☁️ 云端教材按章分册（每册约几 MB：点左侧 24 章目录加载对应章节 · 私有存储桶仅你账号可读）</span>' + partBtns + '</div>' +
         (ui.cloudError ? '<div style="color:var(--red);font-size:12.5px;margin-bottom:8px">获取阅读链接失败：' + esc(ui.cloudError) + ' <button class="btn btn-xs" id="retryCloudPdfBtn">重试</button></div>' : '') +
         '<div class="pdf-frame-wrap" style="position:relative">' +
         '<div id="cloudPdfPlaceholder" style="padding:28px;text-align:center;' + (hasUrl ? 'display:none;' : '') + 'background:#525659;color:#e2e8f0;font-size:13px;line-height:1.8">' +
         '<div style="font-size:26px">📖</div><div id="cloudPdfStatus">' + (ui._cloudLoading ? '⏳ 正在获取分册签名链接…' : '点击左侧章节目录或上方分册按钮开始阅读') + '</div></div>' +
         '<iframe id="pdfViewerFrame" class="pdf-frame" ' + (hasUrl ? '' : 'style="display:none"') + ' src="' + (hasUrl ? esc(ui.cloudUrl) : 'about:blank') + '" title="云端教材PDF阅读器"></iframe></div>' +
-        '<div class="text-xs muted" style="margin-top:8px">当前分册：' + esc(hit ? (hit.part.label + ' 第 ' + hit.localPage + ' 页（全书 PDF 第 ' + ui.pdfPage + ' 页）') : '—') + '。分册存放在你的 Supabase 私有存储桶 <code>' + esc(pm.bucket || 'textbook') + '</code>，凭登录账号临时签发访问链接；代码仓库和公开网页里不包含教材 PDF 本体。</div>';
+        '<div class="text-xs muted" style="margin-top:8px">当前分册：' + esc(hit ? (hit.part.label + ' 第 ' + hit.localPage + ' 页（全书 PDF 第 ' + ui.pdfPage + ' 页）' + (hit.part.sizeMB ? ' · 本册约 ' + hit.part.sizeMB + ' MB' : '')) : '—') + '。分册存放在你的 Supabase 私有存储桶 <code>' + esc(pm.bucket || 'textbook') + '</code>，凭登录账号临时签发访问链接；代码仓库和公开网页里不包含教材 PDF 本体。</div>';
     } else if (cloudLoggedOut) {
       viewerHtml = '<div style="padding:22px;border-radius:12px;background:var(--bg-soft);border:1px dashed var(--border)">' +
         '<div style="font-weight:800;font-size:15.5px;margin-bottom:8px">📕 云端教材分册已就绪：登录云同步后即可在线内嵌阅读</div>' +
-        '<p class="muted text-xs" style="margin:0 0 10px;line-height:1.65">整套教材已拆为 4 个分册（均 &lt;50MB），存放在你的私有 Supabase 存储桶，仅你本人账号登录后可读；登录后手机和线上网页也能直接在本页内嵌阅读，阅读进度自动同步。</p>' +
+        '<p class="muted text-xs" style="margin:0 0 10px;line-height:1.65">整套教材已按章节拆分为 25 个分册（卷首 + 24 章，每册仅几 MB），存放在你的私有 Supabase 存储桶，仅你本人账号登录后可读；登录后点左侧任一章节目录只加载该章 PDF，手机和线上网页也能直接在本页内嵌阅读，阅读进度自动同步。</p>' +
         '<button class="btn btn-sm btn-primary" id="textbookLoginBtn" style="margin-bottom:12px">☁️ 登录云同步后在线阅读</button>' +
         '<ul class="text-xs muted" style="margin:0;padding-left:18px;line-height:1.7">' +
         '<li>本机电脑打开桌面「高项每日打卡」快捷方式时自动优先使用本地完整 PDF，无需登录。</li>' +
