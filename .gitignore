@@ -1,0 +1,11 @@
+tools/_vendor/
+tools/pdf_outline_raw.json
+tools/_sc.ps1
+tools/patch_web.py
+tools/*.pyc
+__pycache__/
+*.log
+server.pid
+server.port
+.DS_Store
+Thumbs.db

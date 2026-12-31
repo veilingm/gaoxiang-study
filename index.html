@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>高项通关打卡 · 每日计划与打卡网站（2027 备考）</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="main-wrap">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="btn btn-sm mobile-menu-btn" id="mobileMenuBtn" title="菜单">☰</button>
+          <h1 class="topbar-title" id="pageTitle">今日学习与打卡</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-sm" id="syncBadgeBtn" title="Supabase 云同步状态与设置">☁️ 云同步</button>
+          <button class="btn btn-sm btn-primary" id="quizToolsBtn" title="打开在线刷题与考试资源">📚 刷题与考试资源</button>
+          <button class="btn btn-sm" id="backupBtn" title="导出打卡记录 JSON 备份">💾 备份</button>
+          <button class="btn btn-sm" id="themeBtn" title="切换深色/浅色主题">🌙</button>
+          <button class="btn btn-sm" id="settingsBtn" title="考试日期、设置与恢复备份">⚙️ 设置</button>
+        </div>
+      </header>
+      <main class="content" id="mainContent"></main>
+    </div>
+  </div>
+  <div class="toast-box" id="toastBox"></div>
+
+  <!-- 本地数据脚本（不用 fetch，支持双击 index.html 离线直接运行） -->
+  <script src="data/plan-data.js"></script>
+  <script src="data/notes-data.js"></script>
+  <script src="data/docs-data.js"></script>
+  <script src="data/textbook-data.js"></script>
+  <script src="data/supabase-config.js"></script>
+  <script src="supabase.js"></script>
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
