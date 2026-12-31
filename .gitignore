@@ -11,3 +11,4 @@ server.port
 Thumbs.db
 tools/patch_*.py
 tools/fix_sql_encoding.py
+tools/verify_*.py
