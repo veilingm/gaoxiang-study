@@ -1453,10 +1453,11 @@
       '<button class="btn btn-sm btn-primary" id="saveSbCfgBtn">保存连接配置</button>' +
       '</div><div class="text-xs muted" style="margin-top:6px">点保存后会自动检测数据库表：缺表时自动初始化建表，建好即自动登录同步。' + (isLocalHost ? '本机模式下可在下面粘贴官方令牌，实现后台静默直接建表。' : '') + '</div>' +
       (isLocalHost ?
-        '<details style="margin-top:9px"><summary class="text-xs" style="cursor:pointer;color:var(--primary-dark);font-weight:700">本机免手动粘贴模式：用官方访问令牌在后台直接建表（展开）</summary>' +
-        '<div class="text-xs muted" style="margin:6px 0">去 <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener">Supabase 个人令牌页 ↗</a> 点 Generate new token 生成一个（名字随意，如 gaoxiang-setup），粘贴到下面后点「保存连接配置」即可完全后台自动建表。令牌只经本机转发给 Supabase 官方接口建表，<b>不写入任何文件</b>，用完即清。</div>' +
+        '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg-soft)">' +
+        '<div style="font-weight:800;font-size:12.5px">🔑 后台静默建表令牌（可选 · 仅本机生效） <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener" style="font-weight:600">去生成个人访问令牌 ↗</a></div>' +
+        '<div class="text-xs muted" style="margin:4px 0 6px">令牌页点 <b>Generate new token</b> 生成一个 <code>sbp_...</code> 令牌粘贴到下面，再点「保存连接配置」或「后台直接建表」，建表将在后台自动完成（<b>不会打开 SQL 页面</b>）。不填令牌则保存后自动打开 SQL 页，需要你点一次 Run。令牌只经本机转发给 Supabase 官方接口，不写入任何文件，用完即清。</div>' +
         '<div style="display:flex;gap:7px;flex-wrap:wrap"><input type="password" class="input" id="sbPatInput" placeholder="粘贴 sbp_... 个人访问令牌（可选）" style="flex:1;min-width:200px;font-size:12.5px"><button class="btn btn-xs btn-primary" id="patBootstrapBtn">🚀 后台直接建表</button></div>' +
-        '<div class="text-xs" id="sbPatMsg" style="margin-top:5px"></div></details>'
+        '<div class="text-xs" id="sbPatMsg" style="margin-top:5px"></div></div>'
         : '<div class="text-xs muted" style="margin-top:7px">💡 本机模式（桌面快捷方式打开）下还可粘贴个人访问令牌实现完全后台自动建表。</div>') +
       '</div>';
 
@@ -1655,9 +1656,11 @@
       var msgEl = document.getElementById('sbPatMsg');
       var pat = patEl ? patEl.value.trim() : '';
       var url = (document.getElementById('sbUrl') ? document.getElementById('sbUrl').value : '') || GKSupa.getConfig().url || '';
+      var key = document.getElementById('sbKey') ? document.getElementById('sbKey').value.trim() : '';
       var m = url.trim().match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
       var ref = m ? m[1] : '';
       if (!pat || !ref) { if (msgEl) msgEl.textContent = '请先填好 Project URL 并粘贴个人访问令牌 PAT。'; return; }
+      try { if (url.trim() && key) GKSupa.setConfig(url, key); } catch (eCfg) {}
       if (msgEl) msgEl.textContent = '⏳ 正在通过本机后台调用 Supabase 官方接口建表（约 5–15 秒）…';
       btn.disabled = true;
       try {

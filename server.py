@@ -32,6 +32,8 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         # allow local static + API calls from file:// pages too (CORS for local helper APIs)
         self.send_header('Access-Control-Allow-Origin', '*')
+        # always revalidate local static files so UI updates show up after a refresh
+        self.send_header('Cache-Control', 'no-cache')
         super().end_headers()
 
     def do_OPTIONS(self):
