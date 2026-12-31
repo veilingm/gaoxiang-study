@@ -1450,8 +1450,9 @@
       '<input type="text" class="input" id="sbKey" placeholder="eyJhbGciOi... 或 sb_publishable_..." value="' + esc(cfg.anonKey || '') + '">' +
       '<div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">' +
       '<button class="btn btn-sm" id="saveSbCfgBtn">保存连接配置</button>' +
-      '<a class="btn btn-sm btn-ghost" href="https://supabase.com/dashboard" target="_blank" rel="noopener">打开 Supabase 控制台 ↗</a>' +
-      '</div></div>';
+      '<button class="btn btn-sm btn-primary" id="copySbSqlBtn" title="复制本项目的完整建表 SQL（含权限隔离策略）">📋 一键复制建表 SQL</button>' +
+      '<a class="btn btn-sm" id="openSqlEditorBtn" href="https://supabase.com/dashboard" target="_blank" rel="noopener">打开 SQL Editor ↗</a>' +
+      '</div><div class="text-xs muted" style="margin-top:6px">没建过表时点「复制建表 SQL」→ 打开 SQL Editor → 粘贴(Ctrl+V) → Run 即可。</div></div>';
 
     bodyHtml += '<hr class="md-hr" style="margin:16px 0">';
 

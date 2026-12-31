@@ -71,5 +71,5 @@ create policy "gk_meta_delete_own" on public.user_meta for delete to authenticat
 
 -- å®Œæˆï¼å¯ä»¥åœ¨ Table Editor é‡Œçœ‹åˆ°è¿™ä¸¤å¼ è¡¨ï¼Œä¸”æ¯è¡Œéƒ½æœ‰ user_idã€‚
 
--- Á¢¼´Í¨Öª PostgREST Ë¢ĞÂ±í½á¹¹»º´æ£¨±ÜÃâ¸Õ½¨Íê±í±¨ schema cache ÕÒ²»µ½±í£©
+-- Reload PostgREST schema cache so new tables are found immediately
 notify pgrst, 'reload schema';
