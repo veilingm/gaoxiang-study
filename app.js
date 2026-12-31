@@ -1243,12 +1243,96 @@
       });
   }
 
+  function cloudPartsMeta() {
+    var pm = window.GK_TEXTBOOK_PARTS;
+    return (pm && pm.parts && pm.parts.length) ? pm : null;
+  }
+  function findCloudPartForPage(p) {
+    var pm = cloudPartsMeta(); if (!pm) return null;
+    for (var k = 0; k < pm.parts.length; k++) {
+      var pt = pm.parts[k];
+      if (p >= pt.startPage && p <= pt.endPage) return { idx: k, part: pt, localPage: p - pt.startPage + 1 };
+    }
+    return null;
+  }
+  function updatePdfPageUi() {
+    var hit = findCloudPartForPage(ui.pdfPage);
+    var lbl = document.getElementById('curPdfPageLabel');
+    if (lbl) {
+      var extra = '';
+      if (ui.localPdfReady === false && hit && hit.part) extra = ' · ' + hit.part.label + ' 第 ' + hit.localPage + ' 页';
+      lbl.textContent = '当前跳转到：PDF 第 ' + ui.pdfPage + ' 页（书页约 ' + Math.max(1, ui.pdfPage - 15) + ' 页）' + extra;
+    }
+    var inp = document.getElementById('jumpPageInput'); if (inp) inp.value = ui.pdfPage;
+    var rinp = document.getElementById('readPageInput'); if (rinp) rinp.value = ui.pdfPage;
+    document.querySelectorAll('[data-pdf-ch]').forEach(function (b) {
+      b.classList.toggle('active', Number(b.getAttribute('data-pdf-ch')) === activeChapterForPdfPage(ui.pdfPage));
+    });
+    document.querySelectorAll('[data-cloud-part]').forEach(function (b) {
+      b.classList.toggle('btn-primary', Number(b.getAttribute('data-cloud-part')) === ui.cloudPartIdx);
+    });
+  }
+  async function getCloudSignedPartUrl(idx) {
+    var pm = cloudPartsMeta(); if (!pm) throw new Error('云端分册未配置');
+    var part = pm.parts[idx];
+    ui._cloudSigned = ui._cloudSigned || {};
+    var cached = ui._cloudSigned[idx];
+    var now = Date.now();
+    if (cached && cached.exp > now + 120000) return cached.url;
+    if (!window.GKSupa || !GKSupa.isLoggedIn()) throw new Error('请先登录云同步');
+    var url = await GKSupa.storageSignedUrl(pm.bucket || 'textbook', part.file, pm.expiresIn || 21600);
+    ui._cloudSigned[idx] = { url: url, exp: now + Math.max(60, (pm.expiresIn || 21600) - 300) * 1000 };
+    return url;
+  }
+  async function openCloudPdfPage(p) {
+    var pm = cloudPartsMeta(); if (!pm) return;
+    var tb = D.textbook || { totalPages: 752 };
+    p = Math.max(1, Math.min(tb.totalPages || 752, parseInt(p, 10) || 1));
+    var hit = findCloudPartForPage(p);
+    if (!hit) { ui.cloudError = '页码超出分册范围'; if (ui.view === 'textbook') render(); return; }
+    ui.pdfPage = p;
+    ui.cloudPartIdx = hit.idx;
+    ui.cloudLocalPage = hit.localPage;
+    ui.cloudError = '';
+    ui._cloudLoading = true;
+    if (ui.view === 'textbook') {
+      updatePdfPageUi();
+      var st = document.getElementById('cloudPdfStatus');
+      if (st) st.textContent = '⏳ 正在向 Supabase 私有存储申请分册阅读链接…';
+    }
+    try {
+      var url = await getCloudSignedPartUrl(hit.idx);
+      ui.cloudUrl = url + '#page=' + hit.localPage + '&view=FitH';
+      ui._cloudLoading = false;
+      if (ui.view !== 'textbook') return;
+      var f = document.getElementById('pdfViewerFrame');
+      if (f) {
+        f.style.display = 'block';
+        f.src = ui.cloudUrl;
+        var ph = document.getElementById('cloudPdfPlaceholder');
+        if (ph) ph.style.display = 'none';
+        updatePdfPageUi();
+      } else {
+        render();
+      }
+    } catch (e) {
+      ui._cloudLoading = false;
+      ui.cloudError = String((e && e.message) || e);
+      if (ui.view === 'textbook') render();
+    }
+  }
+
   function renderTextbook() {
     var tb = D.textbook || { totalPages: 752, chapters: [] };
     if (ui.localPdfReady === undefined && !ui._probingPdf) probeLocalPdfServer();
     if (!ui.pdfPage) ui.pdfPage = defaultPdfPage();
     var lastP = state.pdfProgress && state.pdfProgress.page;
     var progPct = lastP ? Math.round(lastP * 100 / tb.totalPages) : 0;
+    var pm = cloudPartsMeta();
+    var cloudLogged = !!(window.GKSupa && GKSupa.isLoggedIn());
+    var localKnown = ui.localPdfReady !== undefined;
+    var cloudMode = localKnown && !ui.localPdfReady && !!pm && cloudLogged;
+    var cloudLoggedOut = localKnown && !ui.localPdfReady && !!pm && !cloudLogged;
 
     var chListHtml = '<input type="search" class="input" id="pdfChSearch" placeholder="搜索章名…" style="font-size:12.5px;margin-bottom:8px">';
     chListHtml += '<div class="pdf-chapter-list" id="pdfChList">';
@@ -1263,32 +1347,59 @@
     });
     chListHtml += '</div>';
 
+    var canJump = ui.localPdfReady === true || cloudMode;
     var headerBar = '<div class="pdf-toolbar">' +
       '<span class="tag-chip" style="font-size:12.5px" id="curPdfPageLabel">当前跳转到：PDF 第 ' + ui.pdfPage + ' 页（书页约 ' + Math.max(1, ui.pdfPage - 15) + ' 页）</span>' +
-      (ui.localPdfReady ? '<input type="number" class="input pdf-page-input" id="jumpPageInput" min="1" max="' + tb.totalPages + '" value="' + ui.pdfPage + '" title="输入PDF页码">'
+      (canJump ? '<input type="number" class="input pdf-page-input" id="jumpPageInput" min="1" max="' + tb.totalPages + '" value="' + ui.pdfPage + '" title="输入PDF页码">'
         + '<button class="btn btn-xs btn-primary" id="jumpPageBtn">跳转页码</button>'
         + '<button class="btn btn-xs" id="prevPdfPageBtn">◀ 上一页</button>'
         + '<button class="btn btn-xs" id="nextPdfPageBtn">下一页 ▶</button>'
         + '<button class="btn btn-xs" id="quickSavePdfPageBtn" title="把上方当前跳到的页码保存为阅读进度并同步">💾 记录当前页码</button>'
-        + '<a class="btn btn-xs" href="/textbook.pdf#page=' + ui.pdfPage + '" target="_blank" rel="noopener" id="openPdfNewTab">↗ 新标签页全屏看 PDF</a>'
+        + (ui.localPdfReady ? '<a class="btn btn-xs" href="/textbook.pdf#page=' + ui.pdfPage + '" target="_blank" rel="noopener" id="openPdfNewTab">↗ 新标签页全屏看 PDF</a>'
+          : '<button class="btn btn-xs" id="openCloudPdfNewTabBtn">↗ 新标签页看本分册</button>')
         : '') +
       '</div>';
 
     var viewerHtml = '';
-    if (ui.localPdfReady) {
+    if (ui.localPdfReady === true) {
       viewerHtml = '<div class="pdf-frame-wrap"><iframe id="pdfViewerFrame" class="pdf-frame" src="/textbook.pdf#page=' + ui.pdfPage + '&view=FitH" title="教材PDF阅读器"></iframe></div>' +
         '<div class="text-xs muted" style="margin-top:8px">提示：PDF 阅读器是浏览器原生组件，支持 Ctrl+F 全文搜索、左侧目录/缩放。在网页里翻页后，在下方输入“实际读到第几页”保存进度（也可点上方「记录当前页码」一键记当前页）。</div>';
+    } else if (!localKnown) {
+      viewerHtml = '<div style="padding:28px;text-align:center;border-radius:12px;background:var(--bg-soft);color:var(--text-sub);font-size:13px">⏳ 正在检测本地教材服务…</div>';
+    } else if (cloudMode) {
+      var partBtns = '';
+      pm.parts.forEach(function (pt, idx) {
+        partBtns += '<button class="btn btn-xs ' + (ui.cloudPartIdx === idx ? 'btn-primary' : '') + '" data-cloud-part="' + idx + '">' +
+          esc(pt.label) + '（PDF ' + pt.startPage + '–' + pt.endPage + '页 · ' + esc(pt.chapters) + '）</button>';
+      });
+      var hit = findCloudPartForPage(ui.pdfPage);
+      var hasUrl = !!ui.cloudUrl;
+      viewerHtml =
+        '<div class="pdf-toolbar" style="margin-bottom:8px;align-items:center;gap:6px"><span class="text-xs muted" style="font-weight:700">☁️ 云端教材分册（私有存储桶，仅你账号可读）：</span>' + partBtns + '</div>' +
+        (ui.cloudError ? '<div style="color:var(--red);font-size:12.5px;margin-bottom:8px">获取阅读链接失败：' + esc(ui.cloudError) + ' <button class="btn btn-xs" id="retryCloudPdfBtn">重试</button></div>' : '') +
+        '<div class="pdf-frame-wrap" style="position:relative">' +
+        '<div id="cloudPdfPlaceholder" style="padding:28px;text-align:center;' + (hasUrl ? 'display:none;' : '') + 'background:#525659;color:#e2e8f0;font-size:13px;line-height:1.8">' +
+        '<div style="font-size:26px">📖</div><div id="cloudPdfStatus">' + (ui._cloudLoading ? '⏳ 正在获取分册签名链接…' : '点击左侧章节目录或上方分册按钮开始阅读') + '</div></div>' +
+        '<iframe id="pdfViewerFrame" class="pdf-frame" ' + (hasUrl ? '' : 'style="display:none"') + ' src="' + (hasUrl ? esc(ui.cloudUrl) : 'about:blank') + '" title="云端教材PDF阅读器"></iframe></div>' +
+        '<div class="text-xs muted" style="margin-top:8px">当前分册：' + esc(hit ? (hit.part.label + ' 第 ' + hit.localPage + ' 页（全书 PDF 第 ' + ui.pdfPage + ' 页）') : '—') + '。分册存放在你的 Supabase 私有存储桶 <code>' + esc(pm.bucket || 'textbook') + '</code>，凭登录账号临时签发访问链接；代码仓库和公开网页里不包含教材 PDF 本体。</div>';
+    } else if (cloudLoggedOut) {
+      viewerHtml = '<div style="padding:22px;border-radius:12px;background:var(--bg-soft);border:1px dashed var(--border)">' +
+        '<div style="font-weight:800;font-size:15.5px;margin-bottom:8px">📕 云端教材分册已就绪：登录云同步后即可在线内嵌阅读</div>' +
+        '<p class="muted text-xs" style="margin:0 0 10px;line-height:1.65">整套教材已拆为 4 个分册（均 &lt;50MB），存放在你的私有 Supabase 存储桶，仅你本人账号登录后可读；登录后手机和线上网页也能直接在本页内嵌阅读，阅读进度自动同步。</p>' +
+        '<button class="btn btn-sm btn-primary" id="textbookLoginBtn" style="margin-bottom:12px">☁️ 登录云同步后在线阅读</button>' +
+        '<ul class="text-xs muted" style="margin:0;padding-left:18px;line-height:1.7">' +
+        '<li>本机电脑打开桌面「高项每日打卡」快捷方式时自动优先使用本地完整 PDF，无需登录。</li>' +
+        '<li>点左侧每章右边的「笔记」按钮，可直接在线阅读配套的第 4 版精编笔记。</li></ul></div>';
     } else {
       var reason = (location.protocol === 'file:')
         ? '当前是用双击 index.html（file://）方式打开的，浏览器安全限制不允许在页面内直接跨目录内嵌 PDF。'
-        : '当前是在线静态版（如 GitHub Pages），网站线上不存放 155MB 的教材 PDF（超过 GitHub 100MB 单文件上限且需保护版权），因此线上页不内嵌 PDF 本体，但阅读进度照常云同步。';
+        : '当前环境没有检测到教材文件，云端分册也尚未配置。';
       viewerHtml = '<div style="padding:22px;border-radius:12px;background:var(--bg-soft);border:1px dashed var(--border)">' +
         '<div style="font-weight:800;font-size:15.5px;margin-bottom:8px">📕 教材 PDF 内嵌阅读说明</div>' +
         '<p class="muted text-xs" style="margin:0 0 10px;line-height:1.65">' + esc(reason) + '</p>' +
         '<ul class="text-xs muted" style="margin:0 0 12px;padding-left:18px;line-height:1.7">' +
-        '<li><b>想在电脑网页里直接内嵌看这本 PDF：</b>双击桌面「高项每日打卡」快捷方式（已升级为本地服务启动，无黑窗口），或双击网站目录里的 <b>一键启动网站.bat</b>。</li>' +
-        '<li><b>在手机上或线上网页看进度：</b>下方的 24 章页码速查表和「阅读进度记录」照常可用，进度会同步到 Supabase，和你电脑上读 PDF 的进度保持一致！</li>' +
-        '<li>点左侧每章右边的「笔记」按钮，可以直接在线阅读本网站内置的对应章第 4 版精编笔记。</li></ul>' +
+        '<li><b>在电脑网页里直接内嵌看 PDF：</b>双击桌面「高项每日打卡」快捷方式，或双击网站目录里的 <b>一键启动网站.bat</b>。</li>' +
+        '<li><b>在手机上或线上网页看进度：</b>下方的 24 章页码速查表和「阅读进度记录」照常可用，进度会同步到 Supabase。</li></ul>' +
         (location.protocol === 'file:' ? '<button class="btn btn-sm" onclick="window.open(\'../软考高项-信息系统项目管理师/02_考纲与教材/' + encodeURIComponent(tb.fileName) + '#page=' + ui.pdfPage + '\', \'_blank\')">在新窗口用浏览器自带阅读器打开本地 PDF ↗</button>' : '') +
         '</div>';
     }
@@ -1304,13 +1415,13 @@
       '<input type="number" class="input pdf-page-input" id="readPageInput" min="1" max="' + tb.totalPages + '" value="' + (lastP || ui.pdfPage) + '">' +
       '<label class="text-xs muted">页（书页页码 = PDF 页码 − 15）</label>' +
       '<button class="btn btn-xs btn-primary" id="savePdfProgressBtn">💾 保存阅读进度</button>' +
-      (lastP && ui.localPdfReady ? '<button class="btn btn-xs" id="resumeLastPdfBtn">📖 跳回上次页码 (' + lastP + ')</button>' : '') +
+      (lastP && canJump ? '<button class="btn btn-xs" id="resumeLastPdfBtn">📖 跳回上次页码 (' + lastP + ')</button>' : '') +
       '</div>' +
       '<textarea class="textarea" id="pdfNoteInput" style="margin-top:10px;min-height:56px" placeholder="教材阅读备注（可选，也会云同步），如：第10章 CPM 网络图那几页明天再复习一遍…">' + esc((state.pdfProgress && state.pdfProgress.note) || '') + '</textarea>' +
       '</div>';
 
     return '<div class="pdf-layout">' +
-      '<div class="card notes-sidebar" style="height:calc(78vh + 125px)">' + chListHtml + '</div>' +
+      '<div class="card notes-sidebar" style="height:calc(78vh + 150px)">' + chListHtml + '</div>' +
       '<div>' + headerBar + viewerHtml + progressCard + '</div>' +
       '</div>';
   }
@@ -1319,6 +1430,16 @@
     var tb = D.textbook || { totalPages: 752 };
     n = Math.max(1, Math.min(tb.totalPages, parseInt(n, 10) || 1));
     ui.pdfPage = n;
+    if (ui.localPdfReady !== true) {
+      // 云端分册模式
+      if (ui.localPdfReady === false && cloudPartsMeta() && window.GKSupa && GKSupa.isLoggedIn()) {
+        updatePdfPageUi();
+        openCloudPdfPage(n);
+      } else {
+        updatePdfPageUi();
+      }
+      return;
+    }
     var f = document.getElementById('pdfViewerFrame');
     if (f) {
       var hashStr = 'page=' + n + '&view=FitH';
@@ -1335,15 +1456,7 @@
       var nt = document.getElementById('openPdfNewTab');
       if (nt) nt.href = '/textbook.pdf#' + hashStr;
     }
-    var lbl = document.getElementById('curPdfPageLabel');
-    if (lbl) lbl.textContent = '当前跳转到：PDF 第 ' + n + ' 页（书页约 ' + Math.max(1, n - 15) + ' 页）';
-    var inp = document.getElementById('jumpPageInput');
-    if (inp) inp.value = n;
-    var rinp = document.getElementById('readPageInput');
-    if (rinp) rinp.value = n;
-    document.querySelectorAll('[data-pdf-ch]').forEach(function (b) {
-      b.classList.toggle('active', Number(b.getAttribute('data-pdf-ch')) === activeChapterForPdfPage(n));
-    });
+    updatePdfPageUi();
   }
 
   function savePdfProgress(pageNum) {
@@ -1374,6 +1487,14 @@
         navigate('notes', { id: b.getAttribute('data-pdf-note-link') });
       });
     });
+    document.querySelectorAll('[data-cloud-part]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var pm = cloudPartsMeta(); if (!pm) return;
+        var idx = Number(b.getAttribute('data-cloud-part'));
+        var pt = pm.parts[idx]; if (!pt) return;
+        jumpPdfToPage(pt.startPage);
+      });
+    });
     var ps = document.getElementById('pdfChSearch');
     if (ps) {
       ps.addEventListener('input', function () {
@@ -1391,11 +1512,30 @@
       var qs = document.getElementById('quickSavePdfPageBtn');
       if (qs) qs.addEventListener('click', function () { savePdfProgress(ui.pdfPage); });
     }
+    var oc = document.getElementById('openCloudPdfNewTabBtn');
+    if (oc) {
+      oc.addEventListener('click', function () {
+        var hit = findCloudPartForPage(ui.pdfPage);
+        if (!hit) return;
+        var w = window.open('about:blank', '_blank');
+        getCloudSignedPartUrl(hit.idx).then(function (u) {
+          if (w) w.location = u + '#page=' + hit.localPage;
+        }).catch(function (e) { if (w) w.close(); toast('打开失败：' + e.message); });
+      });
+    }
+    var tl = document.getElementById('textbookLoginBtn');
+    if (tl) tl.addEventListener('click', function () { openSupabaseModal(); });
+    var rc = document.getElementById('retryCloudPdfBtn');
+    if (rc) rc.addEventListener('click', function () { openCloudPdfPage(ui.pdfPage); });
     var sp = document.getElementById('savePdfProgressBtn');
     if (sp) {
       sp.addEventListener('click', function () { savePdfProgress(document.getElementById('readPageInput').value); });
       var rl = document.getElementById('resumeLastPdfBtn');
       if (rl) rl.addEventListener('click', function () { jumpPdfToPage(state.pdfProgress.page); });
+    }
+    // 云端分册模式：首次进入自动打开上次进度页
+    if (ui.localPdfReady === false && cloudPartsMeta() && window.GKSupa && GKSupa.isLoggedIn() && !ui.cloudUrl && !ui._cloudLoading && !ui.cloudError) {
+      openCloudPdfPage(ui.pdfPage || defaultPdfPage());
     }
   }
 

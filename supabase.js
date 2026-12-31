@@ -402,6 +402,27 @@
     } catch (e) { return null; }
   }
 
+  // 为私有存储桶里的教材分册申请临时签名访问链接（需已登录，RLS 仅允许 owner 读取）
+  async function storageSignedUrl(bucket, file, expiresInSec) {
+    var c = getConfig();
+    var tok = await getAccessToken();
+    var res = await fetch(c.url + '/storage/v1/object/sign/' + encodeURIComponent(bucket) + '/' + encodeURIComponent(file), {
+      method: 'POST',
+      headers: { 'apikey': c.anonKey, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiresIn: expiresInSec || 21600 })
+    });
+    var txt = await res.text();
+    if (!res.ok) {
+      var m = txt;
+      try { var j = JSON.parse(txt); m = j.message || j.error || txt; } catch (e) {}
+      throw new Error('获取教材分册链接失败 (' + res.status + ')：' + m);
+    }
+    var d = JSON.parse(txt);
+    var su = d.signedURL || d.signedUrl;
+    if (!su) throw new Error('未返回签名链接');
+    return c.url + '/storage/v1' + su;
+  }
+
   window.GKSupa = {
     getConfig: getConfig, setConfig: setConfig, isConfigured: isConfigured,
     isLoggedIn: isLoggedIn, getSession: getSession,
@@ -409,6 +430,7 @@
     setHooks: setHooks, onStatus: onStatus, notifyLocalChange: notifyLocalChange,
     fullSync: fullSync, pushDirty: pushDirty, getSyncInfo: getSyncInfo,
     checkTablesReady: checkTablesReady, probeTablesExist: probeTablesExist, loadRuntimeConfig: loadRuntimeConfig,
+    storageSignedUrl: storageSignedUrl,
     isReady: function () { return isConfigured() && isLoggedIn(); }
   };
 })();
