@@ -178,6 +178,9 @@
       var txt = await res.text();
       var m = txt;
       try { var j = JSON.parse(txt); m = j.message || j.hint || j.code || txt; } catch (e) {}
+      if (res.status === 404 && String(m).indexOf('Could not find the table') !== -1) {
+        m = '数据库里还没有建表（或接口缓存未刷新）。请点「📋 复制建表 SQL」→ 到 SQL Editor 粘贴后点 Run，再回来点「立即同步」。原提示：' + m;
+      }
       throw new Error('数据库请求失败 (' + res.status + ')：' + m);
     }
     var bodyTxt = await res.text();

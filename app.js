@@ -1487,6 +1487,43 @@
         openSupabaseModal();
       } catch (e) { alert(e.message); }
     });
+    // point SQL editor button to the configured project's SQL new-query page
+    (function () {
+      var urlVal = (cfg.url || '').trim();
+      var mRef = urlVal.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
+      var link = document.getElementById('openSqlEditorBtn');
+      if (link && mRef) link.href = 'https://supabase.com/dashboard/project/' + mRef[1] + '/sql/new';
+    })();
+    document.getElementById('copySbSqlBtn').addEventListener('click', function () {
+      var sqlText = window.GK_SUPABASE_SQL || '';
+      if (!sqlText) { toast('未找到内置 SQL，请直接打开 supabase/schema.sql'); return; }
+      // save current url/key edits first so SQL editor button tracks latest URL
+      try { GKSupa.setConfig(document.getElementById('sbUrl').value, document.getElementById('sbKey').value); } catch (e) {}
+      function doneCopy() {
+        toast('✅ 建表 SQL 已复制到剪贴板！点「打开 SQL Editor」粘贴后点 Run');
+        var mb = document.getElementById('copySbSqlBtn');
+        if (mb) { mb.textContent = '✅ 已复制（去粘贴运行）'; setTimeout(function () { mb.textContent = '📋 一键复制建表 SQL'; }, 3500); }
+        // refresh SQL editor link ref
+        var u2 = document.getElementById('sbUrl').value.trim();
+        var m2 = u2.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
+        var lk = document.getElementById('openSqlEditorBtn');
+        if (lk && m2) lk.href = 'https://supabase.com/dashboard/project/' + m2[1] + '/sql/new';
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(sqlText).then(doneCopy).catch(function () { fallbackCopy(sqlText, doneCopy); });
+      } else {
+        fallbackCopy(sqlText, doneCopy);
+      }
+      function fallbackCopy(text, cb) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;top:-999px;left:-999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); cb(); } catch (e) { toast('浏览器拦截自动复制，请手动打开 supabase/schema.sql 复制'); }
+        document.body.removeChild(ta);
+      }
+    });
 
     if (!isLoggedInSafe()) {
       function getCreds() {
