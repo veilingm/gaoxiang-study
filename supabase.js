@@ -179,7 +179,10 @@
       var m = txt;
       try { var j = JSON.parse(txt); m = j.message || j.hint || j.code || txt; } catch (e) {}
       if (res.status === 404 && String(m).indexOf('Could not find the table') !== -1) {
-        m = '数据库里还没有建表（或接口缓存未刷新）。请点「📋 复制建表 SQL」→ 到 SQL Editor 粘贴后点 Run，再回来点「立即同步」。原提示：' + m;
+        m = '数据表还没在这个 Supabase 项目里创建（自动初始化已为你准备好，点一下即可完成）。原提示：' + m;
+        var terr = new Error('数据库请求失败 (' + res.status + ')：' + m);
+        terr.missingTables = true;
+        throw terr;
       }
       throw new Error('数据库请求失败 (' + res.status + ')：' + m);
     }
@@ -350,12 +353,42 @@
     }
   }
 
+  async function checkTablesReady() {
+    try {
+      await rest('day_records?select=day_date&limit=1');
+      return true;
+    } catch (e) {
+      if (e && e.missingTables) return false;
+      // schema cache message variants not carrying tag (e.g. PGRST205)
+      if (e && /schema cache|does not exist|Could not find/i.test(String(e.message))) return false;
+      throw e;
+    }
+  }
+
+  // Unauthenticated-friendly existence probe: returns true (exists), false (missing), 'invalid_key' or null (unknown)
+  async function probeTablesExist() {
+    var c = getConfig();
+    if (!c.url || !c.anonKey) return null;
+    try {
+      var headers = { 'apikey': c.anonKey };
+      if (isLoggedIn()) { try { headers['Authorization'] = 'Bearer ' + await getAccessToken(); } catch (e) {} }
+      var r = await fetch(c.url + '/rest/v1/day_records?select=day_date&limit=1', { headers: headers });
+      var txt = await r.text();
+      if (/Could not find the table|schema cache/i.test(txt)) return false;
+      if (r.status === 404) return false;
+      if (/Invalid API key|Invalid authentication credentials/i.test(txt)) return 'invalid_key';
+      if (r.status === 200 || r.status === 401 || r.status === 403) return true;
+      return null;
+    } catch (e) { return null; }
+  }
+
   window.GKSupa = {
     getConfig: getConfig, setConfig: setConfig, isConfigured: isConfigured,
     isLoggedIn: isLoggedIn, getSession: getSession,
     signUp: signUp, signIn: signIn, signOut: signOut,
     setHooks: setHooks, onStatus: onStatus, notifyLocalChange: notifyLocalChange,
     fullSync: fullSync, pushDirty: pushDirty, getSyncInfo: getSyncInfo,
+    checkTablesReady: checkTablesReady, probeTablesExist: probeTablesExist,
     isReady: function () { return isConfigured() && isLoggedIn(); }
   };
 })();

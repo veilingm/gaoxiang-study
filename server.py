@@ -7,6 +7,8 @@ import sys
 import json
 import re
 import socket
+import urllib.request
+import urllib.error
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PDF_PATH = os.path.join(
@@ -34,10 +36,62 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Range, Content-Type')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Range, Content-Type, X-GK-Local')
         self.send_header('Content-Length', '0')
         self.end_headers()
+
+    def do_POST(self):
+        path_only = self.path.split('?', 1)[0]
+        if path_only == '/api/supabase-bootstrap':
+            self._bootstrap_supabase()
+            return
+        self.send_error(404, 'Not Found')
+
+    def _bootstrap_supabase(self):
+        """Execute our fixed schema.sql via official Supabase Management API using user-supplied PAT.
+        Token is used in memory only and never written to disk or logged."""
+        try:
+            length = int(self.headers.get('Content-Length', '0') or '0')
+            if length <= 0 or length > 65536:
+                self._send_json({'ok': False, 'error': '请求体无效'})
+                return
+            body = json.loads(self.rfile.read(length).decode('utf-8'))
+            pat = str(body.get('pat') or '').strip()
+            ref = str(body.get('ref') or '').strip()
+            if not re.match(r'^[a-z0-9]{15,24}$', ref):
+                self._send_json({'ok': False, 'error': 'Project 编号(ref)格式不正确，请检查 Project URL'})
+                return
+            if len(pat) < 20:
+                self._send_json({'ok': False, 'error': 'Personal Access Token 长度不对，请粘贴完整的令牌'})
+                return
+            sql_file = os.path.join(BASE_DIR, 'supabase', 'schema.sql')
+            with open(sql_file, encoding='utf-8') as f:
+                sql = f.read()
+            payload = json.dumps({'query': sql}).encode('utf-8')
+            req = urllib.request.Request(
+                f'https://api.supabase.com/v1/projects/{ref}/database/query',
+                data=payload,
+                method='POST',
+                headers={'Authorization': 'Bearer ' + pat, 'Content-Type': 'application/json', 'User-Agent': 'gaoxiang-local-bootstrap'},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    _ = resp.read()
+                self._send_json({'ok': True})
+            except urllib.error.HTTPError as e:
+                raw = e.read().decode('utf-8', 'replace')[:600]
+                msg = raw
+                try:
+                    j = json.loads(raw)
+                    msg = j.get('message') or j.get('error') or raw
+                except Exception:
+                    pass
+                self._send_json({'ok': False, 'status': e.code, 'error': f'Management API 返回 {e.code}：{msg}'})
+            except Exception as e:
+                self._send_json({'ok': False, 'error': f'请求 Supabase 管理接口失败：{e}'})
+        except Exception as e:
+            self._send_json({'ok': False, 'error': f'本地处理异常：{e}'})
 
     def do_GET(self):
         path_only = self.path.split('?', 1)[0].split('#', 1)[0]

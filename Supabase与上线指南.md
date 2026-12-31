@@ -21,13 +21,29 @@
    - Plan：Free（免费版个人用绰绰有余）
 3. 等约 1 分钟项目状态变成 `Active / Healthy`。
 
-## 第二步：执行一键建表 SQL（开启 RLS 行级安全）
+## 第二步：建表（新版已支持全自动/半自动建表，无需手动复制粘贴）
 
-1. 在 Supabase 左侧菜单点 **SQL Editor** → **New query**。
-2. 打开本目录下的 `supabase/schema.sql` 文件，**复制全部内容粘贴进去**，点右下角 **Run**。
-3. 看到 `Success. No rows returned` 就成功了。可以点左侧 **Table Editor** 确认出现了 `day_records` 和 `user_meta` 两张表。
-   - 这两张表都已开启 **RLS（Row Level Security）**，并收回了匿名用户（`anon`）的全部权限，只允许 `authenticated`（登录用户）读写 **`auth.uid() = user_id` 自己的行**。
-   - 即使你的网页和 `anon public key` 是公开的，陌生人也无法读取或篡改你的打卡记录（他们自己注册登录后只能读写他们自己的空表）。
+### 方式 1：本机本地模式 100% 后台自动建表（最省事，连 SQL 页面都不用打开）
+
+前提：从**桌面「高项每日打卡」快捷方式**（或 `一键启动网站.bat`）打开网站，确保本机跑的是带建表接口的 `server.py`。
+
+1. 打开 Supabase 官方个人令牌页面 [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens)，点 **Generate new token** 生成一个令牌（名字随便填，如 `gaoxiang-setup`，复制生成的 `sbp_...` 字符串）。
+2. 在网站右上角「☁️ 云同步」弹窗里，先填好 Project URL 和 anon key，然后展开底部「本机免手动粘贴模式」把 `sbp_...` 粘贴进去。
+3. 直接点 **保存连接配置**（或「后台直接建表」按钮）——网站会通过本机 `server.py` 后台直接调用 Supabase 官方 Management API 自动执行 `schema.sql` 建好所有表和 RLS 策略，随后自动登录和首次同步！
+   - 令牌**只经你本机后台转发给 Supabase 官方 HTTPS 接口**，不会写入任何本地文件或上传到 GitHub，输入框用完即清空。
+   - 安全提醒：点「保存连接配置」时后台建表接口只在本地 127.0.0.1 服务上开放，GitHub Pages 线上静态页不会暴露该接口。
+
+### 方式 2：网页通用自动初始化（适合 GitHub Pages 线上版 / 不想生成令牌时）
+
+1. 在网站「☁️ 云同步」弹窗填好 Project URL 和 anon key，点 **保存连接配置**（或「⚡ 一键自动初始化数据库」）。
+2. 网站会自动探测：如果表已存在就直接提示就绪；如果缺表，会**自动复制建表 SQL 到剪贴板、自动弹出预填了 SQL 的编辑器页面**，同时后台每 3 秒自动检测。
+3. 你只需在打开的页面点一次右下角 **Run**（如果编辑器框里没自动填上 SQL，按 Ctrl+V 粘贴再点 Run）——回到网站**不用点任何按钮**，网页检测到表一建好就会自动登录并完成首次同步。
+
+### 方式 3（传统手动方式，作为备用）
+
+在 Supabase 左侧 **SQL Editor → New query** 粘贴 `supabase/schema.sql` 全部内容点 Run。脚本末尾包含 `notify pgrst, 'reload schema';`，执行完接口立即刷新缓存可识别新表。
+
+> 补充说明：为什么普通网页登录不能直接自动执行 `CREATE TABLE`？因为 Supabase 浏览器端 `anon` 密钥走 PostgREST 接口，出于安全设计不允许执行 DDL 建表语句；能执行 SQL 的接口只有带管理权限的 Management API（需要个人访问令牌 PAT，支持跨域本机后台调用而不支持浏览器跨域直连）或预先在库里建好 RPC 函数。所以建表是**整个项目只需要一次**的初始化，建好之后所有用户（你自己在不同设备、或家人共用）登录都直接读写各自的行，由 RLS 自动隔离。
 
 ## 第三步：设置邮箱登录（建议关闭强制邮箱确认，注册即登录）
 

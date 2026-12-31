@@ -9,3 +9,5 @@ server.pid
 server.port
 .DS_Store
 Thumbs.db
+tools/patch_*.py
+tools/fix_sql_encoding.py
