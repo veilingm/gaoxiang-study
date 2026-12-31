@@ -1,0 +1,63 @@
+name: Deploy site to GitHub Pages
+
+# 在部署运行时从 GitHub Actions Secrets 注入 Supabase 配置（仓库代码里不存储任何密钥）
+# 使用前请在仓库 Settings → Secrets and variables → Actions 添加：
+#   SUPABASE_URL       = https://xxxx.supabase.co
+#   SUPABASE_ANON_KEY  = 公开 anon key（不是 service_role）
+# 并将 Settings → Pages → Build and deployment → Source 切换为 "GitHub Actions"
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare artifact and inject runtime config from secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          mkdir -p _site/data
+          cp index.html app.js markdown.js styles.css supabase.js _site/
+          cp -r data/. _site/data/
+          cp -r assets _site/assets
+          cp -r supabase _site/supabase
+          cp .nojekyll _site/.nojekyll
+          python3 - <<'PY'
+          import json, os
+          cfg = {
+              "url": os.environ.get("SUPABASE_URL", "").strip(),
+              "anonKey": os.environ.get("SUPABASE_ANON_KEY", "").strip(),
+          }
+          with open("_site/data/supabase-config.js", "w", encoding="utf-8") as f:
+              f.write("// injected at deploy time from GitHub Actions Secrets\n")
+              f.write("window.GK_SUPABASE_DEFAULT = " + json.dumps(cfg, ensure_ascii=False) + ";\n")
+          print("Injected runtime Supabase config: url set =", bool(cfg["url"]), ", anonKey set =", bool(cfg["anonKey"]))
+          PY
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

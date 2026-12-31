@@ -30,21 +30,28 @@ python "D:\VibeCoding\Claude\高项备考打卡网站\tools\bootstrap_db.py" htt
 
 > 建表只需一次、整个项目共用。新用户注册登录后不会、也无需再建表。
 
-### 3. 把公开连接参数内置进网站
-在 Supabase 左侧 **Project Settings → Data API** 复制：
-- **Project URL**：`https://xxxxxxxx.supabase.co`
-- **anon public key**：`eyJ...` 或 `sbp_publishable` 风格的新版 anon key（**不是 service_role**）
+### 3. 配置存放：只在运行环境，绝不进入代码仓库
 
-填到 `data/supabase-config.js`：
+`data/supabase-config.js` 在 git 仓库里永远保持空占位符，**任何密钥都不提交**。配置按运行环境注入：
 
-```js
-window.GK_SUPABASE_DEFAULT = {
-  url: 'https://xxxxxxxx.supabase.co',
-  anonKey: '你的 anon public key'
-};
+**本地版（`server.py`）**：把配置放在仓库外的运行时文件 **`C:\Users\vei\.gaoxiang-study\secrets.json`**：
+
+```json
+{
+  "url": "https://xxxxxxxx.supabase.co",
+  "anonKey": "你的 anon public key",
+  "pat": "sbp_... 个人访问令牌（仅用于一次性建表，可不留）"
+}
 ```
 
-提交推送后（`git push`），GitHub Pages 线上版和本机版都会自动生效。`anon public key` 是设计为公开的客户端密钥，放在公开仓库里是安全的——真正的访问控制由 RLS 保证。
+也可以用环境变量 `GK_SUPABASE_URL` / `GK_SUPABASE_ANON_KEY` / `GK_SUPABASE_PAT`（优先级更高）。`server.py` 通过 `GET /api/runtime-config` 只把公开的 `url` + `anonKey` 注入给页面；`pat` 绝不返回给前端，只在本机 `POST /api/supabase-bootstrap` 建表时内部使用。
+
+**线上 GitHub Pages**：由 `.github/workflows/deploy-pages.yml` 在部署运行时从 **GitHub Actions Secrets** 注入到构建产物：
+1. 打开仓库 Settings → **Secrets and variables → Actions** → New repository secret，添加 `SUPABASE_URL` 和 `SUPABASE_ANON_KEY`（只加这两个，**不要**加 PAT）；
+2. 打开 Settings → **Pages → Build and deployment → Source**，选择 **GitHub Actions**；
+3. push 后 Actions 会在构建产物 `_site/data/supabase-config.js` 中写入配置并发布，仓库里只有 `${{ secrets.SUPABASE_URL }}` 这类引用。
+
+`anon public key` 是设计为公开的客户端密钥（不是 `service_role`）：静态网页访问者浏览器端本来就必须拿到它才能调用 Supabase REST，所以它会出现在部署产物/网络请求里；但**不出现在 git 代码仓库里**，真正的访问控制由 RLS 保证。
 
 ### 4. 邮箱注册设置（建议）
 Supabase **Authentication → Sign In / Providers → Email**：

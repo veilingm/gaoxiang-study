@@ -1425,9 +1425,20 @@
     GKSupa.onStatus(syncBadgeHtml);
     syncBadgeHtml(GKSupa.getSyncInfo());
     document.getElementById('syncBadgeBtn').addEventListener('click', openSupabaseModal);
-    // initial background sync if already logged in on this device
-    if (GKSupa.isReady()) {
-      GKSupa.fullSync().catch(function () { /* badge shows error */ });
+    function initialSyncIfReady() {
+      if (GKSupa.isReady()) {
+        GKSupa.fullSync().catch(function () { /* badge shows error */ });
+      }
+    }
+    // 本机服务模式下，从运行环境注入 Supabase 配置（不进入代码仓库）
+    var onLocal = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+    if (onLocal && GKSupa.loadRuntimeConfig) {
+      GKSupa.loadRuntimeConfig().then(function () {
+        syncBadgeHtml(GKSupa.getSyncInfo());
+        initialSyncIfReady();
+      }).catch(initialSyncIfReady);
+    } else {
+      initialSyncIfReady();
     }
   }
 

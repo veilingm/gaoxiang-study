@@ -20,6 +20,30 @@ PDF_PATH = os.path.join(
 # 允许通过环境变量覆盖 PDF 路径
 PDF_PATH = os.environ.get('GK_PDF_PATH', PDF_PATH)
 
+# ---------- 运行环境密钥（不进入代码仓库） ----------
+# 优先级：环境变量 GK_SUPABASE_URL / GK_SUPABASE_ANON_KEY / GK_SUPABASE_PAT
+# 其次：仓库外的运行时 JSON 文件（默认 ~/.gaoxiang-study/secrets.json，可用 GK_SECRETS_FILE 覆盖）
+RUNTIME_SECRETS_FILE = os.environ.get('GK_SECRETS_FILE') or os.path.join(
+    os.path.expanduser('~'), '.gaoxiang-study', 'secrets.json'
+)
+
+
+def load_runtime_secrets():
+    data = {}
+    try:
+        if os.path.exists(RUNTIME_SECRETS_FILE):
+            with open(RUNTIME_SECRETS_FILE, encoding='utf-8') as f:
+                j = json.load(f)
+            if isinstance(j, dict):
+                data.update(j)
+    except Exception:
+        pass
+    for env_key, cfg_key in (('GK_SUPABASE_URL', 'url'), ('GK_SUPABASE_ANON_KEY', 'anonKey'), ('GK_SUPABASE_PAT', 'pat')):
+        v = os.environ.get(env_key)
+        if v:
+            data[cfg_key] = v.strip()
+    return data
+
 
 class RangeHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -51,21 +75,29 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
         self.send_error(404, 'Not Found')
 
     def _bootstrap_supabase(self):
-        """Execute our fixed schema.sql via official Supabase Management API using user-supplied PAT.
-        Token is used in memory only and never written to disk or logged."""
+        """Execute our fixed schema.sql via official Supabase Management API.
+        PAT comes from the request body or (preferred) the runtime secrets file / env var
+        GK_SUPABASE_PAT. Token is used in memory only and never written to repo or logged."""
         try:
             length = int(self.headers.get('Content-Length', '0') or '0')
-            if length <= 0 or length > 65536:
-                self._send_json({'ok': False, 'error': '请求体无效'})
-                return
-            body = json.loads(self.rfile.read(length).decode('utf-8'))
-            pat = str(body.get('pat') or '').strip()
+            body = {}
+            if 0 < length <= 65536:
+                try:
+                    body = json.loads(self.rfile.read(length).decode('utf-8'))
+                except Exception:
+                    body = {}
+            secrets = load_runtime_secrets()
+            pat = str(body.get('pat') or secrets.get('pat') or '').strip()
             ref = str(body.get('ref') or '').strip()
+            if not ref:
+                m = re.search(r'([a-z0-9]{15,24})\.supabase\.co', str(secrets.get('url') or ''), re.I)
+                if m:
+                    ref = m.group(1).lower()
             if not re.match(r'^[a-z0-9]{15,24}$', ref):
                 self._send_json({'ok': False, 'error': 'Project 编号(ref)格式不正确，请检查 Project URL'})
                 return
             if len(pat) < 20:
-                self._send_json({'ok': False, 'error': 'Personal Access Token 长度不对，请粘贴完整的令牌'})
+                self._send_json({'ok': False, 'error': '未提供可用的个人访问令牌（运行环境 secrets 或请求体中均没有）'})
                 return
             sql_file = os.path.join(BASE_DIR, 'supabase', 'schema.sql')
             with open(sql_file, encoding='utf-8') as f:
@@ -103,6 +135,11 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
         if path_only == '/api/local-pdf-info':
             info = {'exists': os.path.exists(PDF_PATH), 'sizeMB': round(os.path.getsize(PDF_PATH) / 1048576, 2) if os.path.exists(PDF_PATH) else 0}
             self._send_json(info)
+            return
+        if path_only == '/api/runtime-config':
+            # 仅返回公开的 url + anonKey（绝不返回 PAT）；配置来自运行环境，不在 git 仓库中
+            s = load_runtime_secrets()
+            self._send_json({'url': s.get('url', ''), 'anonKey': s.get('anonKey', '')})
             return
         if path_only == '/textbook.pdf':
             self._serve_pdf()

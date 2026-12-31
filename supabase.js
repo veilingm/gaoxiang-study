@@ -43,11 +43,27 @@
     return { url: d.url || '', anonKey: d.anonKey || '' };
   }
 
+  var runtimeCfg = null; // 由本机 server.py 从运行环境注入（不进入代码仓库）
+
+  async function loadRuntimeConfig() {
+    try {
+      var r = await fetch('/api/runtime-config', { cache: 'no-store' });
+      if (r.ok) {
+        var d = await r.json();
+        if (d && d.url && d.anonKey) {
+          runtimeCfg = { url: String(d.url).replace(/\/+$/, ''), anonKey: String(d.anonKey).trim() };
+        }
+      }
+    } catch (e) { /* 非本机服务模式（如 GitHub Pages）走内置配置文件 */ }
+    emitStatus();
+    return runtimeCfg;
+  }
+
   function getConfig() {
-    // 优先使用站点内置配置（维护者在 data/supabase-config.js 中一次性填好）
+    // 优先级：本机运行环境注入 > 部署时注入的站点配置 > 旧版浏览器本地保存的配置
+    if (runtimeCfg && runtimeCfg.url && runtimeCfg.anonKey) return runtimeCfg;
     var d = getDefaultConfig();
     if (d.url && d.anonKey) return { url: String(d.url).replace(/\/+$/, ''), anonKey: d.anonKey };
-    // 兼容旧版本：此前在浏览器里手动保存过的连接配置
     try {
       var s = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
       if (s && s.url && s.anonKey) return { url: String(s.url).replace(/\/+$/, ''), anonKey: s.anonKey };
@@ -392,7 +408,7 @@
     signUp: signUp, signIn: signIn, signOut: signOut,
     setHooks: setHooks, onStatus: onStatus, notifyLocalChange: notifyLocalChange,
     fullSync: fullSync, pushDirty: pushDirty, getSyncInfo: getSyncInfo,
-    checkTablesReady: checkTablesReady, probeTablesExist: probeTablesExist,
+    checkTablesReady: checkTablesReady, probeTablesExist: probeTablesExist, loadRuntimeConfig: loadRuntimeConfig,
     isReady: function () { return isConfigured() && isLoggedIn(); }
   };
 })();
