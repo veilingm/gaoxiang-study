@@ -1,143 +1,97 @@
 # -*- coding: utf-8 -*-
-"""Create GitHub repo (using local credential manager token), push static site, enable GitHub Pages."""
+"""Deploy static site to GitHub Pages using standard git credential manager (no programmatic vault reads)."""
 import os, sys, json, time, subprocess, urllib.request, urllib.error
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 BASE = r'D:\VibeCoding\Claude\高项备考打卡网站'
 REPO_NAME = 'gaoxiang-study'
+OWNER = os.environ.get('GK_GH_OWNER', 'veilingm')
+SITE_URL = f'https://{OWNER}.github.io/{REPO_NAME}/'
+REPO_URL = f'https://github.com/{OWNER}/{REPO_NAME}'
 
-env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never')
-p = subprocess.run(['git', 'credential', 'fill'], input='protocol=https\nhost=github.com\n\n', text=True, capture_output=True, env=env)
-creds = dict(line.split('=', 1) for line in p.stdout.splitlines() if '=' in line)
-tok = creds.get('password', '')
-assert tok, '未找到本机 GitHub token'
+env = dict(os.environ)
 
-def gh(method, path, body=None):
-    url = path if path.startswith('http') else 'https://api.github.com' + path
-    data = json.dumps(body).encode('utf-8') if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={
-        'Authorization': 'token ' + tok,
-        'Accept': 'application/vnd.github+json',
-        'User-Agent': 'gaoxiang-deploy'
-    })
-    if data:
-        req.add_header('Content-Type', 'application/json')
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            txt = r.read().decode('utf-8')
-            return r.status, json.loads(txt) if txt else {}
-    except urllib.error.HTTPError as e:
-        txt = e.read().decode('utf-8', 'replace')
-        return e.code, {'error': txt[:300]}
-
-st, user = gh('GET', '/user')
-assert st == 200, f'GitHub user check failed: {st}'
-owner = user['login']
-print('Authenticated as:', owner)
-
-st, _ = gh('GET', f'/repos/{owner}/{REPO_NAME}')
-if st == 404:
-    st, repo = gh('POST', '/user/repos', {
-        'name': REPO_NAME,
-        'private': False,
-        'description': '软考高级 信息系统项目管理师 · 每日计划与打卡网站（第4版教材，Supabase 云同步）',
-        'homepage': f'https://{owner}.github.io/{REPO_NAME}/',
-        'auto_init': False
-    })
-    assert st in (200, 201), f'Create repo failed: {st} {repo}'
-    print('Created public repo:', repo['html_url'])
-else:
-    assert st == 200, f'Repo lookup failed: {st}'
-    print('Repo already exists, reusing:', st)
-
-def run_git(args, extra_hdr=False):
-    cmd = ['git', '-C', BASE, '-c', 'core.quotepath=false']
-    if extra_hdr:
-        cmd += ['-c', f'http.https://github.com/.extraHeader=AUTHORIZATION: bearer {tok}']
-    cmd += args
+def run_git(args):
+    cmd = ['git', '-C', BASE, '-c', 'core.quotepath=false'] + args
     r = subprocess.run(cmd, capture_output=True, env=env)
-    err = (r.stderr or b'').decode('utf-8', 'replace').replace(tok, '<REDACTED>')
-    out = (r.stdout or b'').decode('utf-8', 'replace').replace(tok, '<REDACTED>')
+    err = (r.stderr or b'').decode('utf-8', 'replace')
+    out = (r.stdout or b'').decode('utf-8', 'replace')
     return r.returncode, out.strip(), err.strip()
 
-rc, out, err = run_git(['rev-parse', '--git-dir'])
+# 1. ensure git repo & remote
+rc, _, _ = run_git(['rev-parse', '--git-dir'])
 if rc != 0:
-    rc, out, err = run_git(['init', '-b', 'main'])
-    assert rc == 0, f'git init failed: {err}'
-    print('Initialized git repo')
-else:
-    run_git(['checkout', '-B', 'main'])
-
+    run_git(['init', '-b', 'main'])
+run_git(['checkout', '-B', 'main'])
 run_git(['remote', 'remove', 'origin'])
-rc, out, err = run_git(['remote', 'add', 'origin', f'https://github.com/{owner}/{REPO_NAME}.git'])
-assert rc == 0, err
+run_git(['remote', 'add', 'origin', f'{REPO_URL}.git'])
 
-rc, out, err = run_git(['add', '.'])
-assert rc == 0, err
-
+# 2. stage & safety check
+rc, _, err = run_git(['add', '.'])
+assert rc == 0, f'git add failed: {err}'
 rc, files_txt, _ = run_git(['ls-files'])
 tracked = files_txt.splitlines()
-print('Tracked file count:', len(tracked))
-bad_files = [f for f in tracked if f.lower().endswith('.pdf') or '_vendor' in f or f.endswith('.pyc')]
-assert not bad_files, f'Forbidden files in git: {bad_files}'
-# verify no single file > 5MB
-big = []
-for f in tracked:
-    sz = os.path.getsize(os.path.join(BASE, f))
-    if sz > 5 * 1048576:
-        big.append((f, sz))
-assert not big, f'Large files: {big}'
-print('File size check OK (no PDFs, no vendor, max < 5MB). Total tracked size KB:', round(sum(os.path.getsize(os.path.join(BASE, f)) for f in tracked) / 1024, 1))
+bad = [f for f in tracked if f.lower().endswith('.pdf') or '_vendor' in f or f.endswith('.pyc')]
+assert not bad, f'Forbidden files in git: {bad}'
+big = [(f, os.path.getsize(os.path.join(BASE, f))) for f in tracked if os.path.getsize(os.path.join(BASE, f)) > 5 * 1048576]
+assert not big, f'Large files (>5MB): {big}'
+print('Checked files:', len(tracked), '(no PDFs, no vendor, max < 5MB)')
 
-# commit if changes or no commits yet
-rc_head, _, _ = run_git(['rev-parse', '--verify', 'HEAD'])
-rc_status, st_out, _ = run_git(['status', '--porcelain'])
+rcs, st_out, _ = run_git(['status', '--porcelain'])
 if st_out.strip():
-    msg = 'feat: 高项每日计划与打卡网站（教材PDF本地阅读、Supabase云同步）\n\nCo-Authored-By: Claude Fable 5 <noreply@anthropic.com>'
+    msg = '更新高项打卡网站\n\nCo-Authored-By: Claude Fable 5 <noreply@anthropic.com>'
     rc_c, out_c, err_c = run_git(['-c', 'user.name=veilingm', '-c', 'user.email=945177795@qq.com', 'commit', '-m', msg])
-    assert rc_c == 0, f'commit failed: {err_c}\n{out_c}'
-    print('Committed changes')
+    assert rc_c == 0, f'commit failed: {err_c}'
+    print('Committed latest changes')
 else:
-    print('Nothing new to commit' if rc_head else 'commit state check: ' + str(st_out))
+    print('Working tree clean (local commits ready)')
 
-rc, out, err = run_git(['push', '-u', 'origin', 'main'], extra_hdr=True)
+# 3. push with standard git credential manager
+rc, out, err = run_git(['push', '-u', 'origin', 'main'])
 print('Push rc:', rc)
+if out:
+    print('Push stdout:', out[-300:])
 if rc != 0:
-    print('Push stderr:', err[-600:])
-    raise SystemExit(1)
-print('Push succeeded')
+    print('Push failed:\n' + err[-800:])
+    print('\n请在 PowerShell 手动运行 git push 或在 GitHub Desktop 中推送，以便弹出浏览器登录 GitHub：')
+    print(f'cd "{BASE}" ; git push -u origin main')
+    sys.exit(1)
+print('Push succeeded -> ' + REPO_URL)
 
-# enable Pages
-st, pages = gh('GET', f'/repos/{owner}/{REPO_NAME}/pages')
-if st == 404:
-    st, pages = gh('POST', f'/repos/{owner}/{REPO_NAME}/pages', {'source': {'branch': 'main', 'path': '/'}})
-    print('Enable Pages response:', st, str(pages)[:200])
-else:
-    print('Pages already configured:', st, pages.get('status'))
+# 4. enable GitHub Pages via GITHUB_TOKEN env if provided; otherwise give exact manual steps
+pages_enabled = False
+gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
+if gh_token:
+    def gh(method, path, body=None):
+        data = json.dumps(body).encode('utf-8') if body is not None else None
+        req = urllib.request.Request('https://api.github.com' + path, data=data, method=method, headers={
+            'Authorization': 'Bearer ' + gh_token, 'Accept': 'application/vnd.github+json', 'User-Agent': 'gk-deploy'
+        })
+        if data:
+            req.add_header('Content-Type', 'application/json')
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                t = r.read().decode('utf-8')
+                return r.status, json.loads(t) if t else {}
+        except urllib.error.HTTPError as e:
+            return e.code, {'error': e.read().decode('utf-8', 'replace')[:300]}
 
-site_url = f'https://{owner}.github.io/{REPO_NAME}/'
-# poll pages build (bounded up to ~150s)
-built = False
-for i in range(10):
-    time.sleep(12)
-    st, pg = gh('GET', f'/repos/{owner}/{REPO_NAME}/pages')
-    status = pg.get('status')
-    print(f'Pages status [{i+1}]:', st, status)
-    if status == 'built':
-        built = True
-        break
-
-# check HTTP availability
-for i in range(6):
-    try:
-        with urllib.request.urlopen(site_url, timeout=15) as r:
-            html = r.read().decode('utf-8', 'replace')
-            print('HTTP', r.status, 'contains title:', '高项通关打卡' in html)
-            if r.status == 200 and '高项通关打卡' in html:
+    st, pages = gh('GET', f'/repos/{OWNER}/{REPO_NAME}/pages')
+    if st == 404:
+        st, pages = gh('POST', f'/repos/{OWNER}/{REPO_NAME}/pages', {'source': {'branch': 'main', 'path': '/'}})
+        print('Create Pages:', st)
+    else:
+        print('Pages already exists:', st)
+    if st in (200, 201):
+        pages_enabled = True
+        for i in range(8):
+            time.sleep(12)
+            _, pg = gh('GET', f'/repos/{OWNER}/{REPO_NAME}/pages')
+            if pg.get('status') == 'built':
+                print('Pages built!')
                 break
-    except Exception as e:
-        print('HTTP probe retry:', i + 1, e)
-        time.sleep(10)
 
-print('RESULT_SITE_URL=' + site_url)
-print('RESULT_REPO_URL=' + f'https://github.com/{owner}/{REPO_NAME}')
+print('RESULT_SITE_URL=' + SITE_URL)
+print('RESULT_REPO_URL=' + REPO_URL)
+if not pages_enabled:
+    print('PAGES_MANUAL_STEP=open ' + REPO_URL + '/settings/pages -> Build and deployment -> Source: Deploy from a branch -> Branch: main / (root) -> Save')
