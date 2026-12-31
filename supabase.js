@@ -44,11 +44,15 @@
   }
 
   function getConfig() {
+    // 优先使用站点内置配置（维护者在 data/supabase-config.js 中一次性填好）
+    var d = getDefaultConfig();
+    if (d.url && d.anonKey) return { url: String(d.url).replace(/\/+$/, ''), anonKey: d.anonKey };
+    // 兼容旧版本：此前在浏览器里手动保存过的连接配置
     try {
       var s = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
       if (s && s.url && s.anonKey) return { url: String(s.url).replace(/\/+$/, ''), anonKey: s.anonKey };
     } catch (e) {}
-    return getDefaultConfig();
+    return { url: '', anonKey: '' };
   }
 
   function setConfig(url, anonKey) {
@@ -179,7 +183,7 @@
       var m = txt;
       try { var j = JSON.parse(txt); m = j.message || j.hint || j.code || txt; } catch (e) {}
       if (res.status === 404 && String(m).indexOf('Could not find the table') !== -1) {
-        m = '数据表还没在这个 Supabase 项目里创建（自动初始化已为你准备好，点一下即可完成）。原提示：' + m;
+        m = '数据库表尚未初始化，请联系站点维护者在 Supabase 运行一次 supabase/schema.sql。原提示：' + m;
         var terr = new Error('数据库请求失败 (' + res.status + ')：' + m);
         terr.missingTables = true;
         throw terr;

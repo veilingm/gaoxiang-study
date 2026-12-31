@@ -1433,44 +1433,33 @@
 
   function openSupabaseModal() {
     if (!window.GKSupa) return;
-    var cfg = GKSupa.getConfig();
     var info = GKSupa.getSyncInfo();
-    var isLocalHost = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+    var bodyHtml = '<div class="modal-head"><h3 class="modal-title">☁️ 云同步</h3><button class="btn btn-sm btn-ghost" id="closeSupaBtn">✕</button></div>';
 
-    var bodyHtml = '<div class="modal-head"><h3 class="modal-title">☁️ Supabase 云同步</h3><button class="btn btn-sm btn-ghost" id="closeSupaBtn">✕</button></div>';
+    if (!GKSupa.isConfigured()) {
+      bodyHtml += '<div style="padding:12px 14px;border-radius:10px;background:var(--amber-soft);font-size:13px;line-height:1.7">' +
+        '⚠️ <b>云同步尚未启用</b>：站点还没有内置 Supabase 连接配置。<br>' +
+        '<span class="muted">维护者请在 <code>data/supabase-config.js</code> 中填入 Project URL 与 anon public key 后重新部署（详见《Supabase与上线指南.md》）；普通用户无需任何配置，启用后直接用邮箱注册/登录即可。</span></div>' +
+        '<div class="modal-actions"><button class="btn btn-sm" id="closeSupaBtn2">关闭</button></div>';
+      showModal(bodyHtml);
+      document.getElementById('closeSupaBtn').addEventListener('click', closeModal);
+      document.getElementById('closeSupaBtn2').addEventListener('click', closeModal);
+      return;
+    }
 
     bodyHtml += '<div style="padding:11px 13px;border-radius:10px;background:var(--bg-soft);font-size:12.5px;line-height:1.65" class="muted">' +
-      '让桌面浏览器、手机和 GitHub Pages 网页共享同一份打卡、心得和教材阅读进度。数据通过 Supabase Auth 登录隔离，数据库 RLS 策略保证只有你自己能读写。' +
-      '<br>详细配置步骤见项目内文件 <b>Supabase与上线指南.md</b>（3 分钟配置：填 URL/Key → 点保存自动建表 → 登录账号）。</div>';
+      '用<b>邮箱注册 / 登录</b>即可在电脑、手机和 GitHub Pages 网页之间同步打卡、心得和教材阅读进度。<br>' +
+      '每位用户的数据通过数据库行级安全策略（RLS）<b>严格互相隔离</b>：只有你本人能读写自己的记录。</div>';
 
-    // connection fields
-    bodyHtml += '<div style="margin-top:14px">' +
-      '<label class="form-label">Supabase Project URL（形如 https://xxxx.supabase.co）</label>' +
-      '<input type="text" class="input" id="sbUrl" placeholder="https://你的项目编号.supabase.co" value="' + esc(cfg.url || '') + '">' +
-      '<label class="form-label" style="margin-top:10px">anon public key（公开匿名密钥，非 service_role）</label>' +
-      '<input type="text" class="input" id="sbKey" placeholder="eyJhbGciOi... 或 sb_publishable_..." value="' + esc(cfg.anonKey || '') + '">' +
-      '<div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">' +
-      '<button class="btn btn-sm btn-primary" id="saveSbCfgBtn">保存连接配置</button>' +
-      '</div><div class="text-xs muted" style="margin-top:6px">点保存后会自动检测数据库表：缺表时自动初始化建表，建好即自动登录同步。' + (isLocalHost ? '本机模式下可在下面粘贴官方令牌，实现后台静默直接建表。' : '') + '</div>' +
-      (isLocalHost ?
-        '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg-soft)">' +
-        '<div style="font-weight:800;font-size:12.5px">🔑 后台静默建表令牌（可选 · 仅本机生效） <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener" style="font-weight:600">去生成个人访问令牌 ↗</a></div>' +
-        '<div class="text-xs muted" style="margin:4px 0 6px">令牌页点 <b>Generate new token</b> 生成一个 <code>sbp_...</code> 令牌粘贴到下面，再点「保存连接配置」或「后台直接建表」，建表将在后台自动完成（<b>不会打开 SQL 页面</b>）。不填令牌则保存后自动打开 SQL 页，需要你点一次 Run。令牌只经本机转发给 Supabase 官方接口，不写入任何文件，用完即清。</div>' +
-        '<div style="display:flex;gap:7px;flex-wrap:wrap"><input type="password" class="input" id="sbPatInput" placeholder="粘贴 sbp_... 个人访问令牌（可选）" style="flex:1;min-width:200px;font-size:12.5px"><button class="btn btn-xs btn-primary" id="patBootstrapBtn">🚀 后台直接建表</button></div>' +
-        '<div class="text-xs" id="sbPatMsg" style="margin-top:5px"></div></div>'
-        : '<div class="text-xs muted" style="margin-top:7px">💡 本机模式（桌面快捷方式打开）下还可粘贴个人访问令牌实现完全后台自动建表。</div>') +
-      '</div>';
-
-    bodyHtml += '<hr class="md-hr" style="margin:16px 0">';
-
+    bodyHtml += '<div style="margin-top:14px">';
     if (!isLoggedInSafe()) {
-      bodyHtml += '<div><div style="font-weight:800;margin-bottom:8px">账号登录（所有设备用同一个账号即可共享数据）</div>' +
+      bodyHtml += '<div style="font-weight:800;margin-bottom:8px">邮箱登录 / 注册</div>' +
         '<input type="email" class="input" id="sbEmail" placeholder="邮箱地址" value="' + esc(info.userEmail || '') + '" style="margin-bottom:9px">' +
         '<input type="password" class="input" id="sbPass" placeholder="密码（至少 6 位）">' +
         '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
         '<button class="btn btn-primary btn-sm" id="sbLoginBtn">登录</button>' +
         '<button class="btn btn-sm" id="sbSignupBtn">注册新账号</button>' +
-        '</div><div id="sbMsg" class="text-xs muted" style="margin-top:10px;line-height:1.6"></div></div>';
+        '</div><div id="sbMsg" class="text-xs muted" style="margin-top:10px;line-height:1.6">第一次使用请点「注册新账号」；你本地的打卡记录会在首次登录后自动合并上传。</div></div>';
     } else {
       bodyHtml += '<div style="padding:12px;border-radius:10px;background:var(--green-soft)">' +
         '<div style="font-weight:700;font-size:13.5px">✅ 已登录：<b>' + esc(info.userEmail) + '</b></div>' +
@@ -1482,161 +1471,64 @@
         '<button class="btn btn-sm btn-ghost" id="sbLogoutBtn">退出登录</button>' +
         '</div></div><div id="sbMsg" class="text-xs muted" style="margin-top:10px"></div>';
     }
-
     bodyHtml += '<div class="modal-actions"><button class="btn btn-sm" id="closeSupaBtn2">关闭</button></div>';
     showModal(bodyHtml);
 
     document.getElementById('closeSupaBtn').addEventListener('click', closeModal);
     document.getElementById('closeSupaBtn2').addEventListener('click', closeModal);
-    document.getElementById('saveSbCfgBtn').addEventListener('click', function () {
-      var urlIn = document.getElementById('sbUrl').value;
-      var keyIn = document.getElementById('sbKey').value;
-      var patEl = document.getElementById('sbPatInput');
-      var patIn = patEl ? patEl.value.trim() : '';
-      // Open a placeholder tab synchronously during the user gesture so popup blockers won't block later auto-open
-      try {
-        GKSupa.setConfig(urlIn, keyIn);
-      } catch (e) { alert(e.message); return; }
 
-      setMsg('连接配置已保存，正在检测数据库表是否已建好…');
-      var probePromise = (window.GKSupa && GKSupa.probeTablesExist) ? GKSupa.probeTablesExist() : Promise.resolve(null);
-
-      probePromise.then(async function (exists) {
-        // Case 1: tables already exist -> no DDL needed, just sync if logged in
-        if (exists === true) {
-          toast('连接已保存 ✅ 数据库表已就绪（无需重复建表）');
-          if (GKSupa.isLoggedIn()) {
-            try { await GKSupa.fullSync(); } catch (e) {}
-            refreshModalIfOpen();
-          } else {
-            setHtml('<div style="padding:10px;border-radius:9px;background:var(--green-soft);font-size:13px">✅ 连接配置已保存，<b>数据库表已经存在</b>，无需建表。直接在上方输入邮箱密码登录即可同步。</div>');
-          }
-          return;
-        }
-        if (exists === 'invalid_key') {
-          setMsg('⚠️ 连接已保存，但 anon key 校验失败（Invalid API key）。请核对是否复制了正确的 anon public key（不是 service_role）。');
-          return;
-        }
-
-        // Case 2: missing tables -> if PAT provided (local server), run server-side DDL immediately in background
-        if (patIn) {
-          setHtml('正在通过本机后台自动执行建表 SQL…');
-          try {
-            var m = (urlIn || '').trim().match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-            var ref = m ? m[1] : '';
-            var r = await fetch('/api/supabase-bootstrap', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-GK-Local': '1' },
-              body: JSON.stringify({ ref: ref, pat: patIn })
-            });
-            var d = await r.json().catch(function () { return { ok: false, error: '本机服务接口未响应' }; });
-            if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
-            if (patEl) patEl.value = '';
-            toast('🎉 已在后台自动执行建表 SQL！');
-            // tables should now exist -> sync or start watch
-            if (GKSupa.isLoggedIn()) {
-              setMsg('建表成功，正在自动同步数据…');
-              try { await GKSupa.fullSync(); } catch (e) {}
-              refreshModalIfOpen();
-            } else {
-              var em = document.getElementById('sbEmail');
-              var pw = document.getElementById('sbPass');
-              if (em && pw && em.value.trim() && pw.value) {
-                doLoginFlow(true);
-              } else {
-                setHtml('<div style="padding:10px;border-radius:9px;background:var(--green-soft);font-size:13px">✅ 已自动建好数据表！请输入邮箱密码点「登录」开始云同步。</div>');
-              }
-            }
-            return;
-          } catch (ePat) {
-            setMsg('后台自动建表未完成：' + ePat.message + '，已切换为免配置自动建表引导…');
-          }
-        }
-
-        // Case 3: no PAT -> auto copy SQL + auto open pre-filled SQL Editor + poll until ready then auto sync
-        setMsg('检测到数据表尚未创建，正在自动复制 SQL 并打开建表页…');
-        beginAutoInitFlow(true, urlIn);
-      });
-    });
-    function getCreds(silent) {
-      var emEl = document.getElementById('sbEmail');
-      var pwEl = document.getElementById('sbPass');
-      var urlEl = document.getElementById('sbUrl');
-      var keyEl = document.getElementById('sbKey');
-      var em = emEl ? emEl.value.trim() : '';
-      var pw = pwEl ? pwEl.value : '';
-      var url = urlEl ? urlEl.value.trim() : '';
-      var key = keyEl ? keyEl.value.trim() : '';
-      if (url && key) { try { GKSupa.setConfig(url, key); } catch (e) {} }
-      if (!em || !pw) { if (!silent) alert('请输入邮箱和密码'); return null; }
-      if (!GKSupa.isConfigured()) { if (!silent) alert('请先填写 Supabase Project URL 和 anon key 并保存'); return null; }
+    function getCreds() {
+      var em = document.getElementById('sbEmail').value.trim();
+      var pw = document.getElementById('sbPass').value;
+      if (!em || !pw) { alert('请输入邮箱和密码'); return null; }
       return { em: em, pw: pw };
-    }
-    function setMsg(t) { var m = document.getElementById('sbMsg'); if (m) m.textContent = t; }
-    function setHtml(h) { var m = document.getElementById('sbMsg'); if (m) m.innerHTML = h; }
-    function refreshModalIfOpen() { if (document.getElementById('modalMask')) { render(); openSupabaseModal(); } else { render(); } }
-
-    async function doLoginFlow(silent) {
-      var cr = getCreds(silent); if (!cr) return;
-      if (!silent) setMsg('正在登录…');
-      try {
-        await GKSupa.signIn(cr.em, cr.pw);
-        setMsg('登录成功，正在合并本地与云端数据…');
-        await GKSupa.fullSync();
-        refreshModalIfOpen();
-        toast('云同步成功！');
-      } catch (e) {
-        if (e && e.missingTables) beginAutoInitFlow(false);
-        else setMsg('登录/同步失败：' + e.message);
-      }
     }
 
     if (!isLoggedInSafe()) {
-      document.getElementById('sbLoginBtn').addEventListener('click', function () { doLoginFlow(false); });
+      document.getElementById('sbLoginBtn').addEventListener('click', async function () {
+        var cr = getCreds(); if (!cr) return;
+        setMsg('正在登录…');
+        try {
+          await GKSupa.signIn(cr.em, cr.pw);
+          setMsg('登录成功，正在合并本地与云端数据…');
+          await GKSupa.fullSync();
+          refreshModalIfOpen();
+          toast('云同步成功！');
+        } catch (e) { setMsg('登录/同步失败：' + e.message); }
+      });
       document.getElementById('sbSignupBtn').addEventListener('click', async function () {
-        var cr = getCreds(false); if (!cr) return;
+        var cr = getCreds(); if (!cr) return;
         if (cr.pw.length < 6) { alert('密码至少 6 位'); return; }
         setMsg('正在注册…');
         try {
           var r = await GKSupa.signUp(cr.em, cr.pw);
           setMsg(r.message);
           if (!r.needConfirm) {
-            try {
-              await GKSupa.fullSync();
-              refreshModalIfOpen();
-              toast('注册并同步成功！');
-            } catch (e2) {
-              if (e2 && e2.missingTables) beginAutoInitFlow(false);
-              else throw e2;
-            }
+            await GKSupa.fullSync();
+            refreshModalIfOpen();
+            toast('注册并同步成功！');
           }
-        } catch (e) {
-          if (e && e.missingTables) beginAutoInitFlow(false);
-          else setMsg('注册失败：' + e.message);
-        }
+        } catch (e) { setMsg('注册失败：' + e.message); }
       });
     } else {
       document.getElementById('sbSyncNowBtn').addEventListener('click', async function () {
-        var m = document.getElementById('sbMsg'); if (m) m.textContent = '正在同步（合并两边较新记录）…';
+        setMsg('正在同步（合并两边较新记录）…');
         try {
           var r = await GKSupa.fullSync();
           refreshModalIfOpen();
           toast('同步完成！共同管理 ' + r.dayCount + ' 天记录（本次上传 ' + r.pushedCount + ' 天）');
-        } catch (e) {
-          if (e && e.missingTables) beginAutoInitFlow(false);
-          else if (m) m.textContent = '同步失败：' + e.message;
-        }
+        } catch (e) { setMsg('同步失败：' + e.message); }
       });
       document.getElementById('sbUploadOnlyBtn').addEventListener('click', async function () {
-        var m = document.getElementById('sbMsg'); if (m) m.textContent = '正在全量上传本机记录到云端…';
+        setMsg('正在全量上传本机记录到云端…');
         try {
           Object.keys(state.days || {}).forEach(function (dt) { GKSupa.notifyLocalChange(dt); });
           GKSupa.notifyLocalChange(null);
           await GKSupa.pushDirty();
           var st = GKSupa.getSyncInfo();
-          if (m) m.textContent = st.lastError ? ('上传出错：' + st.lastError) : ('上传完成！共上传 ' + Object.keys(state.days || {}).length + ' 天的本地记录。');
-          toast(st.lastError ? '上传失败' : '本机记录已全部上传到云端');
-        } catch (e) { if (m) m.textContent = '上传失败：' + e.message; }
+          if (!st.lastError) setMsg('上传完成！共上传 ' + Object.keys(state.days || {}).length + ' 天的本地记录。');
+          toast(st.lastError ? ('上传失败：' + st.lastError) : '本机记录已全部上传到云端');
+        } catch (e) { setMsg('上传失败：' + e.message); }
       });
       document.getElementById('sbLogoutBtn').addEventListener('click', async function () {
         await GKSupa.signOut();
@@ -1646,166 +1538,8 @@
     }
   }
 
-  // PAT bootstrap binding via delegated global listener (works regardless of modal re-render branch)
-  if (!window.__gkPatDelegatedBound) {
-    window.__gkPatDelegatedBound = true;
-    document.addEventListener('click', async function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('#patBootstrapBtn') : null;
-      if (!btn) return;
-      var patEl = document.getElementById('sbPatInput');
-      var msgEl = document.getElementById('sbPatMsg');
-      var pat = patEl ? patEl.value.trim() : '';
-      var url = (document.getElementById('sbUrl') ? document.getElementById('sbUrl').value : '') || GKSupa.getConfig().url || '';
-      var key = document.getElementById('sbKey') ? document.getElementById('sbKey').value.trim() : '';
-      var m = url.trim().match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-      var ref = m ? m[1] : '';
-      if (!pat || !ref) { if (msgEl) msgEl.textContent = '请先填好 Project URL 并粘贴个人访问令牌 PAT。'; return; }
-      try { if (url.trim() && key) GKSupa.setConfig(url, key); } catch (eCfg) {}
-      if (msgEl) msgEl.textContent = '⏳ 正在通过本机后台调用 Supabase 官方接口建表（约 5–15 秒）…';
-      btn.disabled = true;
-      try {
-        var r = await fetch('/api/supabase-bootstrap', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-GK-Local': '1' },
-          body: JSON.stringify({ ref: ref, pat: pat })
-        });
-        var d = await r.json().catch(function () { return { ok: false, error: '当前打开方式不是完整本地服务（server.py），请用桌面「高项每日打卡」快捷方式或一键启动网站.bat 打开。' }; });
-        if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
-        if (patEl) patEl.value = '';
-        if (msgEl) msgEl.textContent = '✅ 数据表已自动创建完成！正在继续同步…';
-        if (window.__gkTablePoller) { clearInterval(window.__gkTablePoller); window.__gkTablePoller = null; }
-        if (GKSupa.isLoggedIn()) {
-          await GKSupa.fullSync();
-          toast('🎉 已自动建表并完成云同步！');
-          if (document.getElementById('modalMask')) openSupabaseModal();
-        } else {
-          var em = document.getElementById('sbEmail');
-          var pw = document.getElementById('sbPass');
-          if (em && pw && em.value.trim() && pw.value) {
-            await GKSupa.signIn(em.value.trim(), pw.value);
-            await GKSupa.fullSync();
-            toast('🎉 已自动建表、登录并完成首次同步！');
-            if (document.getElementById('modalMask')) openSupabaseModal();
-          } else {
-            toast('🎉 数据表已自动建好！请输入邮箱密码登录即可同步。');
-          }
-        }
-        render();
-      } catch (e) {
-        if (msgEl) msgEl.textContent = '自动建表失败：' + e.message + '（也可清空令牌后重新点「保存连接配置」走自动建表引导）';
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  }
-
-  function sbSetMsgGlobal(t) { var m = document.getElementById('sbMsg'); if (m) m.textContent = t; }
-  function sbSetHtmlGlobal(h) { var m = document.getElementById('sbMsg'); if (m) m.innerHTML = h; }
-  // expose module-level helpers used by beginAutoInitFlow / startAutoTableWatchFlow (aliased to setMsg/setHtml below if in scope)
   function setMsg(t) { var m = document.getElementById('sbMsg'); if (m) m.textContent = t; }
-  function setHtml(h) { var m = document.getElementById('sbMsg'); if (m) m.innerHTML = h; }
   function refreshModalIfOpen() { if (document.getElementById('modalMask')) { render(); openSupabaseModal(); } else { render(); } }
-
-  function copyTextSmart(text, cb) {
-    function fallback(text, done) {
-      var ta = document.createElement('textarea');
-      ta.value = text; ta.style.cssText = 'position:fixed;top:-999px;left:-999px;opacity:0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(ta); done();
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(cb).catch(function () { fallback(text, cb); });
-    } else fallback(text, cb);
-  }
-
-  function buildSqlUrlWithRef(prefill, customUrl) {
-    var u = customUrl || (document.getElementById('sbUrl') && document.getElementById('sbUrl').value) || (window.GKSupa ? GKSupa.getConfig().url : '') || '';
-    var m = u.trim().match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-    var base = m ? ('https://supabase.com/dashboard/project/' + m[1] + '/sql/new') : 'https://supabase.com/dashboard';
-    if (prefill && window.GK_SUPABASE_SQL) {
-      var compact = window.GK_SUPABASE_SQL.split('\n').filter(function (l) { return l.trim().indexOf('--') !== 0; }).join('\n');
-      return base + '?sql=' + encodeURIComponent(compact);
-    }
-    return base;
-  }
-
-  function beginAutoInitFlow(openTabNow, customUrl) {
-    if (!window.GK_SUPABASE_SQL) { setHtml('未找到内置建表 SQL，请打开项目 supabase/schema.sql 执行。'); return; }
-    copyTextSmart(window.GK_SUPABASE_SQL, function () {});
-    var pollerHtml =
-      '<div style="padding:12px;border-radius:10px;background:var(--amber-soft);line-height:1.65;color:var(--text)">' +
-      '<div style="font-weight:800;color:#b45309">⚡ 已自动为你准备好建表（只需点一次 Run）</div>' +
-      '<div style="font-size:12.5px;margin-top:5px">① 建表 SQL 已<b>自动复制到剪贴板</b>。点下面按钮直达你的 SQL 编辑器（链接已尝试自动填入 SQL；若框里是空的按 Ctrl+V 粘贴即可）：</div>' +
-      '<div style="margin:9px 0"><button class="btn btn-sm btn-primary" id="openInitSqlNowBtn">⚡ 打开 SQL 编辑器建表</button></div>' +
-      '<div style="font-size:12.5px">② 在打开的页面点右下角 <b>Run</b>。回到本页<b>无需再点任何按钮</b>——后台正在每 3 秒自动检测，表一建好会自动完成登录与同步。<span id="sbPollSec" style="color:#b45309;font-weight:700"></span></div></div>';
-    setHtml(pollerHtml);
-    var openBtn = document.getElementById('openInitSqlNowBtn');
-    if (openBtn) {
-      openBtn.setAttribute('data-sql-url', buildSqlUrlWithRef(true, customUrl));
-      openBtn.addEventListener('click', function () {
-        window.open(buildSqlUrlWithRef(true, customUrl), '_blank', 'noopener');
-      });
-    }
-    if (openTabNow) window.open(buildSqlUrlWithRef(true, customUrl), '_blank', 'noopener');
-    startAutoTableWatchFlow();
-  }
-
-  function startAutoTableWatchFlow() {
-    if (window.__gkTablePoller) clearInterval(window.__gkTablePoller);
-    var started = Date.now();
-    var ticks = 0;
-    window.__gkTablePoller = setInterval(async function () {
-      ticks++;
-      var secEl = document.getElementById('sbPollSec');
-      if (secEl) secEl.textContent = '（已自动检测 ' + Math.round((Date.now() - started) / 1000) + ' 秒）';
-      if (ticks > 200) { clearInterval(window.__gkTablePoller); window.__gkTablePoller = null; return; }
-      if (!window.GKSupa || !GKSupa.isConfigured()) {
-        if (!document.getElementById('modalMask')) { clearInterval(window.__gkTablePoller); window.__gkTablePoller = null; }
-        return;
-      }
-      if (!GKSupa.isLoggedIn() && !document.getElementById('modalMask')) {
-        // modal closed and never logged in -> stop background polling quietly
-        clearInterval(window.__gkTablePoller); window.__gkTablePoller = null;
-        return;
-      }
-      try {
-        var ready = await GKSupa.probeTablesExist();
-        if (ready) {
-          clearInterval(window.__gkTablePoller);
-          window.__gkTablePoller = null;
-          if (GKSupa.isLoggedIn()) {
-            if (document.getElementById('modalMask')) setHtml('✅ 检测到数据表已建好！正在自动合并同步你的打卡记录…');
-            try {
-              await GKSupa.fullSync();
-              if (document.getElementById('modalMask')) { render(); openSupabaseModal(); }
-              else render();
-              toast('🎉 数据表已自动初始化，云同步已全部完成！');
-            } catch (e) {
-              if (e && e.missingTables) { setHtml('表刚建好，接口缓存刷新中，正在自动重试…'); setTimeout(startAutoTableWatchFlow, 3000); }
-              else setMsg('表已建好，但同步报错：' + e.message);
-            }
-          } else {
-            // session not logged in yet -> try auto login if credentials are present in modal inputs
-            var em = document.getElementById('sbEmail');
-            var pw = document.getElementById('sbPass');
-            if (em && pw && em.value.trim() && pw.value) {
-              var cr = { em: em.value.trim(), pw: pw.value };
-              setMsg('✅ 数据表已建好！正在用你刚才输入的账号自动登录同步…');
-              try {
-                await GKSupa.signIn(cr.em, cr.pw);
-                await GKSupa.fullSync();
-                if (document.getElementById('modalMask')) { render(); openSupabaseModal(); } else render();
-                toast('🎉 建表、登录与首次同步已全部自动完成！');
-              } catch (e2) { setMsg('表已建好，自动登录遇到问题：' + e2.message); }
-            } else {
-              setMsg('✅ 数据表已建好！现在输入邮箱密码点「登录」即可同步。');
-            }
-          }
-        }
-      } catch (e) { /* keep polling through transient errors */ }
-    }, 3000);
-  }
 
   function isLoggedInSafe() {
     try { return window.GKSupa && GKSupa.isLoggedIn(); } catch (e) { return false; }

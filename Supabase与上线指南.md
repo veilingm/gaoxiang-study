@@ -1,117 +1,87 @@
 # Supabase 云同步与 GitHub Pages 上线指南
 
-这套网站支持两种运行形态，共用同一套代码和 Supabase 云端数据：
+新版架构：**Supabase 连接配置只内置在 `data/supabase-config.js`（维护者一次性配置），前台用户界面不再让任何人填 URL / Key / 令牌——普通用户只要用邮箱注册/登录，每个账号的数据就由数据库 RLS 行级安全策略严格互相隔离。**
 
-| 形态 | 打开地址 | 能做什么 |
-|---|---|---|
-| **电脑本机版**（推荐每天主力用） | `http://127.0.0.1:8899/`（双击桌面「高项每日打卡」快捷方式自动无黑窗口启动） | 全部功能：**网页内直接内嵌读你的教材 PDF（24 章书签跳页）**、笔记自测、打卡、云同步 |
-| **线上静态版**（GitHub Pages，手机/别的电脑访问） | `https://veilingm.github.io/gaoxiang-study/`（建仓推送后生效） | 查看计划、打卡、日历、速记资料、24 章笔记、教材阅读页码进度记录（与云端同步）；不内嵌 155MB 的 PDF 本体 |
-
-> 教材 PDF 说明：你的 `4625 软考高级信息系统项目管理师教程（第4版）.pdf` 有 155 MB，超过 GitHub 单文件 100 MB 上限且有版权，**不会也不应上传到公开 GitHub 仓库**。本地版由 `server.py` 直接从本机磁盘流式读取它；阅读页码进度存在数据库里，所以线上手机网页上也能看到你读到第几页了。
+| 角色 | 需要做什么 |
+|---|---|
+| **站点维护者（你）** | 一次性：建 Supabase 项目 → 跑一次 `schema.sql` 建表 → 把 Project URL 和 anon public key 填进 `data/supabase-config.js` 并推送 |
+| **普通用户（包括手机上、别人）** | 打开网页 → 右上角「☁️ 云同步」→ 输入邮箱密码点「注册新账号」/「登录」即可；看不到、也不需要任何 Supabase 配置项 |
 
 ---
 
-## 第一步：在 Supabase 建免费项目（约 2 分钟）
+## 一、维护者一次性配置（约 3 分钟）
 
-1. 打开 [supabase.com](https://supabase.com/)，用 GitHub 账号（`veilingm`）一键登录即可，不用绑卡。
-2. 点 **New project**：
-   - Name：随便填，比如 `gaoxiang`
-   - Database Password：点 Generate 生成一个数据库密码（**保存到密码管理器即可，代码里用不到它**）
-   - Region：选 `Singapore`（国内访问延迟较低）
-   - Plan：Free（免费版个人用绰绰有余）
-3. 等约 1 分钟项目状态变成 `Active / Healthy`。
+### 1. 创建 Supabase 免费项目
+打开 [supabase.com](https://supabase.com/)，用 GitHub 账号登录 → **New project**（Region 建议 Singapore，免费版够个人和多人小范围使用）。
 
-## 第二步：建表（新版已支持全自动/半自动建表，无需手动复制粘贴）
+### 2. 建表（只需执行一次，二选一）
 
-### 方式 1：本机本地模式 100% 后台自动建表（最省事，连 SQL 页面都不用打开）
+**方式 A：SQL Editor 手动点一次（最简单）**
+左侧 **SQL Editor → New query**，粘贴 `supabase/schema.sql` 全部内容 → 点 **Run**（脚本幂等，可重复执行不会清空已有数据；末尾含 `notify pgrst, 'reload schema';` 立即刷新接口缓存）。
 
-前提：从**桌面「高项每日打卡」快捷方式**（或 `一键启动网站.bat`）打开网站，确保本机跑的是带建表接口的 `server.py`。
+**方式 B：维护者命令行一键建表（用个人访问令牌）**
+在 [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens) 点 **Generate new token** 得到 `sbp_...`，然后在 PowerShell 运行：
 
-1. 打开 Supabase 官方个人令牌页面 [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens)，点 **Generate new token** 生成一个令牌（名字随便填，如 `gaoxiang-setup`，复制生成的 `sbp_...` 字符串）。
-2. 在网站右上角「☁️ 云同步」弹窗里，先填好 Project URL 和 anon key，然后展开底部「本机免手动粘贴模式」把 `sbp_...` 粘贴进去。
-3. 直接点 **保存连接配置**（或「后台直接建表」按钮）——网站会通过本机 `server.py` 后台直接调用 Supabase 官方 Management API 自动执行 `schema.sql` 建好所有表和 RLS 策略，随后自动登录和首次同步！
-   - 令牌**只经你本机后台转发给 Supabase 官方 HTTPS 接口**，不会写入任何本地文件或上传到 GitHub，输入框用完即清空。
-   - 安全提醒：点「保存连接配置」时后台建表接口只在本地 127.0.0.1 服务上开放，GitHub Pages 线上静态页不会暴露该接口。
+```powershell
+python "D:\VibeCoding\Claude\高项备考打卡网站\tools\bootstrap_db.py" https://你的项目编号.supabase.co sbp_你的令牌
+```
 
-### 方式 2：网页通用自动初始化（适合 GitHub Pages 线上版 / 不想生成令牌时）
+（令牌只在内存使用、不写入任何文件，用完可随时撤销。本机本地版 `server.py` 也保留了同功能接口 `POST /api/supabase-bootstrap`，仅供维护者本机使用。）
 
-1. 在网站「☁️ 云同步」弹窗填好 Project URL 和 anon key，点 **保存连接配置**（或「⚡ 一键自动初始化数据库」）。
-2. 网站会自动探测：如果表已存在就直接提示就绪；如果缺表，会**自动复制建表 SQL 到剪贴板、自动弹出预填了 SQL 的编辑器页面**，同时后台每 3 秒自动检测。
-3. 你只需在打开的页面点一次右下角 **Run**（如果编辑器框里没自动填上 SQL，按 Ctrl+V 粘贴再点 Run）——回到网站**不用点任何按钮**，网页检测到表一建好就会自动登录并完成首次同步。
+> 建表只需一次、整个项目共用。新用户注册登录后不会、也无需再建表。
 
-### 方式 3（传统手动方式，作为备用）
+### 3. 把公开连接参数内置进网站
+在 Supabase 左侧 **Project Settings → Data API** 复制：
+- **Project URL**：`https://xxxxxxxx.supabase.co`
+- **anon public key**：`eyJ...` 或 `sbp_publishable` 风格的新版 anon key（**不是 service_role**）
 
-在 Supabase 左侧 **SQL Editor → New query** 粘贴 `supabase/schema.sql` 全部内容点 Run。脚本末尾包含 `notify pgrst, 'reload schema';`，执行完接口立即刷新缓存可识别新表。
-
-> 补充说明：为什么普通网页登录不能直接自动执行 `CREATE TABLE`？因为 Supabase 浏览器端 `anon` 密钥走 PostgREST 接口，出于安全设计不允许执行 DDL 建表语句；能执行 SQL 的接口只有带管理权限的 Management API（需要个人访问令牌 PAT，支持跨域本机后台调用而不支持浏览器跨域直连）或预先在库里建好 RPC 函数。所以建表是**整个项目只需要一次**的初始化，建好之后所有用户（你自己在不同设备、或家人共用）登录都直接读写各自的行，由 RLS 自动隔离。
-
-## 第三步：设置邮箱登录（建议关闭强制邮箱确认，注册即登录）
-
-1. 左侧菜单点 **Authentication** → **Sign In / Providers**（部分版本在 `Providers` → `Email`）。
-2. 确认 **Email** 提供商为开启状态。
-3. **建议把 `Confirm email`（确认邮箱）关掉**，保存。这样你在网站里注册账号后立即就能登录使用；如果开着，注册后需要去邮箱点一次确认链接才能登录（新注册项目默认免费 SMTP 每天邮件数量有限，个人用关掉最省心）。
-
-## 第四步：把 Supabase 参数填进网站（二选一）
-
-### 方式 A（最省事，不用改代码，推荐先用这个）：在网页里填
-
-1. 打开网站，点右上角 **`☁️ 云同步未配置`** 按钮（或「⚙️ 设置」→「☁️ Supabase 云同步设置」）。
-2. 在弹窗里填入：
-   - **Supabase Project URL**：在 Supabase 左侧底部 **Project Settings → Data API**（或旧版 API）页面里找 `Project URL`，形如 `https://abcdefghijklm.supabase.co`。
-   - **anon public key**：同一页面里的 `anon` `public` 密钥（以 `eyJ...` 开头的新格式 JWT 或 `sb_publishable_...` 都可；**千万不要填 `service_role` 密钥！** service_role 会绕过 RLS，只能保密放服务端）。
-3. 点 **保存连接配置** → 填你的**邮箱 + 密码（至少 6 位）** → 点 **注册新账号**（第一次用）→ 之后在手机上或网页版用**同一个邮箱密码**点 **登录**。
-
-### 方式 B（预填到静态配置，GitHub Pages 上打开免填 URL/Key）：改配置文件
-
-编辑 `data/supabase-config.js`：
+填到 `data/supabase-config.js`：
 
 ```js
 window.GK_SUPABASE_DEFAULT = {
-  url: 'https://你的项目编号.supabase.co',
-  anonKey: '你的anon_public_key'
+  url: 'https://xxxxxxxx.supabase.co',
+  anonKey: '你的 anon public key'
 };
 ```
 
-填好后提交推送到 GitHub，所有打开线上网页的设备都会自动带上连接参数，只需点「登录」即可。
+提交推送后（`git push`），GitHub Pages 线上版和本机版都会自动生效。`anon public key` 是设计为公开的客户端密钥，放在公开仓库里是安全的——真正的访问控制由 RLS 保证。
 
-> 网页内手动填的参数保存在浏览器 `localStorage` 里，优先级高于 `supabase-config.js`，两边都能用。
+### 4. 邮箱注册设置（建议）
+Supabase **Authentication → Sign In / Providers → Email**：
+- 建议**关闭 `Confirm email`**：注册后立刻就能登录同步（个人工具最省心；不关的话用户需要先去邮箱点确认链接）。
+- 我们使用的是「邮箱 + 密码」直接登录接口，不依赖邮件跳转回调。
 
-## 第五步（可选但推荐）：配置 Auth 回调网址
-
-虽然我们用的是「邮箱+密码」直接登录接口（不跳转网页，不用回调也能用），如果以后想用邮箱魔法链接登录，可以在 Supabase **Authentication → URL Configuration** 里把：
-
-- `Site URL` 设为 `https://veilingm.github.io/gaoxiang-study/`
-- `Redirect URLs` 加上 `https://veilingm.github.io/gaoxiang-study/` 和 `http://127.0.0.1:8899/`
-
----
-
-## 同步规则说明（避免误删数据）
-
-- 本地 `localStorage` 始终是实时可读写的底稿，断网也能正常打卡；联网且已登录时，改动会在 **约 2 秒后自动上传到 Supabase**。
-- 每次打开网页（已登录状态）会自动做一次**双向合并**：某一天如果只有本机有就上传，只有云端有就下载；两边都有时取 **`updatedAt` 更新时间较新**的那份；时间戳缺失的老数据则合并已勾选的任务项取并集，尽量不丢任何打卡记录。
-- 顶栏 `☁️ 已同步 HH:mm` 变绿表示最近一次上传成功；如果显示 `⚠️ 同步异常`，点一下按钮看具体报错（例如 URL/Key 填错、SQL 没执行成功报 `relation "day_records" does not exist` 等）。
+### 5. 验证
+打开网站 → 右上角「☁️ 云同步」→ 注册一个测试邮箱 → 打卡几条 → 换手机打开 `https://veilingm.github.io/gaoxiang-study/` 用同一账号登录确认能看到。再用第二个邮箱注册一个新账号，应只能看到自己的空记录（RLS 隔离验证）。
 
 ---
 
-## 发布/更新 GitHub Pages（在你批准后执行）
+## 二、多用户数据隔离是怎么保证的？
 
-已准备好的发布脚本位于 `tools/deploy_github.py`（只做这些事：在 `veilingm` 名下创建公开仓库 `gaoxiang-study` → 只推送网页与静态数据文件，**自动校验仓库里没有 PDF、没有 `_vendor` 大包** → 开启 `main` 分支根目录 GitHub Pages）。
+- 每个邮箱注册用户由 Supabase Auth 分配唯一 `auth.users.id`（UUID）。
+- 两张表 `day_records` 和 `user_meta` 都有 `user_id` 列，主键包含 `user_id`。
+- 两张表都开启了 **行级安全（RLS）**，且撤销了未登录 `anon` 角色的全部权限：
+  - `SELECT / INSERT / UPDATE / DELETE` 策略全部要求 `auth.uid() = user_id`；
+  - 任何登录用户（哪怕知道别人的 user_id）在接口层面也只能读写**自己**的行；
+  - 未登录访客连表都不能读。
+- 详见 `supabase/schema.sql`。
 
-- 你批准执行后，或你自己在 PowerShell 里运行下面命令，就能一键发布：
+## 三、同步规则
+
+- 本地 `localStorage` 实时读写，断网也能打卡；联网且已登录时改动约 2 秒后自动上传。
+- 每次打开网页（已登录状态）会自动做一次双向合并：只有一边有的记录直接互相同步，两边都有时取更新时间较新的一份，旧数据勾选项取并集，尽量避免丢失。
+- 顶栏 `☁️ 已同步 HH:mm` 绿色表示最近一次上传成功；`⚠️ 同步异常` 可点开看具体报错（例如表还没建会提示联系维护者运行 `schema.sql`）。
+
+## 四、GitHub Pages 发布 / 更新
+
+- 首次部署已完成：仓库 [veilingm/gaoxiang-study](https://github.com/veilingm/gaoxiang-study)，线上地址 **https://veilingm.github.io/gaoxiang-study/**（公开仓库 + `main` 分支根目录由 GitHub Pages 提供静态托管）。
+- 本地改动后更新线上：
 
 ```powershell
-python "D:\VibeCoding\Claude\高项备考打卡网站\tools\deploy_github.py"
+git -C "D:\VibeCoding\Claude\高项备考打卡网站" push
 ```
 
-- 以后本地改了网站代码，想同步更新线上版，运行：
+推送后约 1 分钟线上自动更新。**155 MB 的教材 PDF 不会上传到公开仓库**（超 GitHub 单文件 100MB 限制且涉版权），只有本机 `server.py` 提供网页内嵌阅读；教材页码进度会同步到云端。
 
-```powershell
-cd "D:\VibeCoding\Claude\高项备考打卡网站"
-git add .
-git commit -m "更新网站"
-git push
-```
-
-GitHub Pages 在推送后约 1 分钟内自动更新 `https://veilingm.github.io/gaoxiang-study/`。
-
-> 注意：你的 GitHub 账号目前是免费版（Free），免费版开启 GitHub Pages 要求仓库为 **Public（公开）**。仓库公开只意味着别人能看到这套网页代码和公开笔记，**看不到你的打卡、心得与阅读进度**（它们都在 Supabase 里由 RLS 隔离）。
+### 兼容性说明
+如果某台电脑浏览器里还留有旧版本手动保存的 Supabase 连接参数（`localStorage.gk_supabase_cfg_v1`），新版 `supabase.js` 仍会回退读取它（内置配置优先），确保老浏览器不断档；新访问者则完全使用内置配置。
