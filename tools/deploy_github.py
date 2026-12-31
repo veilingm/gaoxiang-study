@@ -51,7 +51,7 @@ else:
     print('Repo already exists, reusing:', st)
 
 def run_git(args, extra_hdr=False):
-    cmd = ['git', '-C', BASE]
+    cmd = ['git', '-C', BASE, '-c', 'core.quotepath=false']
     if extra_hdr:
         cmd += ['-c', f'http.https://github.com/.extraHeader=AUTHORIZATION: bearer {tok}']
     cmd += args
@@ -92,7 +92,7 @@ print('File size check OK (no PDFs, no vendor, max < 5MB). Total tracked size KB
 # commit if changes or no commits yet
 rc_head, _, _ = run_git(['rev-parse', '--verify', 'HEAD'])
 rc_status, st_out, _ = run_git(['status', '--porcelain'])
-if not rc_head and st_out.strip():
+if st_out.strip():
     msg = 'feat: 高项每日计划与打卡网站（教材PDF本地阅读、Supabase云同步）\n\nCo-Authored-By: Claude Fable 5 <noreply@anthropic.com>'
     rc_c, out_c, err_c = run_git(['-c', 'user.name=veilingm', '-c', 'user.email=945177795@qq.com', 'commit', '-m', msg])
     assert rc_c == 0, f'commit failed: {err_c}\n{out_c}'
