@@ -1435,12 +1435,13 @@
     if (!window.GKSupa) return;
     var cfg = GKSupa.getConfig();
     var info = GKSupa.getSyncInfo();
+    var isLocalHost = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
 
     var bodyHtml = '<div class="modal-head"><h3 class="modal-title">☁️ Supabase 云同步</h3><button class="btn btn-sm btn-ghost" id="closeSupaBtn">✕</button></div>';
 
     bodyHtml += '<div style="padding:11px 13px;border-radius:10px;background:var(--bg-soft);font-size:12.5px;line-height:1.65" class="muted">' +
       '让桌面浏览器、手机和 GitHub Pages 网页共享同一份打卡、心得和教材阅读进度。数据通过 Supabase Auth 登录隔离，数据库 RLS 策略保证只有你自己能读写。' +
-      '<br>详细配置步骤见项目内文件 <b>Supabase与上线指南.md</b>（3 分钟配置：建表 SQL → 填 URL/Key → 登录账号）。</div>';
+      '<br>详细配置步骤见项目内文件 <b>Supabase与上线指南.md</b>（3 分钟配置：填 URL/Key → 点保存自动建表 → 登录账号）。</div>';
 
     // connection fields
     bodyHtml += '<div style="margin-top:14px">' +
@@ -1449,10 +1450,15 @@
       '<label class="form-label" style="margin-top:10px">anon public key（公开匿名密钥，非 service_role）</label>' +
       '<input type="text" class="input" id="sbKey" placeholder="eyJhbGciOi... 或 sb_publishable_..." value="' + esc(cfg.anonKey || '') + '">' +
       '<div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">' +
-      '<button class="btn btn-sm" id="saveSbCfgBtn">保存连接配置</button>' +
-      '<button class="btn btn-sm btn-primary" id="copySbSqlBtn" title="复制本项目的完整建表 SQL（含权限隔离策略）">📋 一键复制建表 SQL</button>' +
-      '<a class="btn btn-sm" id="openSqlEditorBtn" href="https://supabase.com/dashboard" target="_blank" rel="noopener">打开 SQL Editor ↗</a>' +
-      '</div><div class="text-xs muted" style="margin-top:6px">没建过表时点「复制建表 SQL」→ 打开 SQL Editor → 粘贴(Ctrl+V) → Run 即可。</div></div>';
+      '<button class="btn btn-sm btn-primary" id="saveSbCfgBtn">保存连接配置</button>' +
+      '</div><div class="text-xs muted" style="margin-top:6px">点保存后会自动检测数据库表：缺表时自动初始化建表，建好即自动登录同步。' + (isLocalHost ? '本机模式下可在下面粘贴官方令牌，实现后台静默直接建表。' : '') + '</div>' +
+      (isLocalHost ?
+        '<details style="margin-top:9px"><summary class="text-xs" style="cursor:pointer;color:var(--primary-dark);font-weight:700">本机免手动粘贴模式：用官方访问令牌在后台直接建表（展开）</summary>' +
+        '<div class="text-xs muted" style="margin:6px 0">去 <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener">Supabase 个人令牌页 ↗</a> 点 Generate new token 生成一个（名字随意，如 gaoxiang-setup），粘贴到下面后点「保存连接配置」即可完全后台自动建表。令牌只经本机转发给 Supabase 官方接口建表，<b>不写入任何文件</b>，用完即清。</div>' +
+        '<div style="display:flex;gap:7px;flex-wrap:wrap"><input type="password" class="input" id="sbPatInput" placeholder="粘贴 sbp_... 个人访问令牌（可选）" style="flex:1;min-width:200px;font-size:12.5px"><button class="btn btn-xs btn-primary" id="patBootstrapBtn">🚀 后台直接建表</button></div>' +
+        '<div class="text-xs" id="sbPatMsg" style="margin-top:5px"></div></details>'
+        : '<div class="text-xs muted" style="margin-top:7px">💡 本机模式（桌面快捷方式打开）下还可粘贴个人访问令牌实现完全后台自动建表。</div>') +
+      '</div>';
 
     bodyHtml += '<hr class="md-hr" style="margin:16px 0">';
 
@@ -1476,17 +1482,7 @@
         '</div></div><div id="sbMsg" class="text-xs muted" style="margin-top:10px"></div>';
     }
 
-    var isLocalHost = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
-    bodyHtml += '<div style="margin-top:12px;padding:11px 13px;border-radius:10px;background:var(--primary-soft);font-size:12.5px;line-height:1.65">' +
-      '<div style="font-weight:800">⚡ 自动初始化数据库（建表只需做一次）</div>' +
-      '<div class="muted" style="margin:3px 0 8px">缺少数据表时无需手动研究 SQL：点下面按钮自动复制建表 SQL、打开预填好的 SQL 编辑器，并在你点击 Run 后自动完成登录与首次同步。</div>' +
-      '<button class="btn btn-xs btn-primary" id="quickAutoInitBtn">⚡ 一键自动初始化数据库</button>' +
-      (isLocalHost ? '<details style="margin-top:9px"><summary class="text-xs" style="cursor:pointer;color:var(--primary-dark);font-weight:700">本机免手动粘贴模式：用官方访问令牌在后台直接建表（展开）</summary>' +
-        '<div class="text-xs muted" style="margin:6px 0">去 <a href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener">Supabase 个人令牌页 ↗</a> 点 Generate new token 生成一个（名字随意，如 gaoxiang-setup），粘贴到下面。令牌只经本机转发给 Supabase 官方接口建表，<b>不写入任何文件</b>，用完即清。</div>' +
-        '<div style="display:flex;gap:7px;flex-wrap:wrap"><input type="password" class="input" id="sbPatInput" placeholder="粘贴 sbp_... 个人访问令牌" style="flex:1;min-width:200px;font-size:12.5px"><button class="btn btn-xs btn-primary" id="patBootstrapBtn">🚀 后台直接建表</button></div>' +
-        '<div class="text-xs" id="sbPatMsg" style="margin-top:5px"></div></details>' : '<div class="text-xs muted" style="margin-top:7px">💡 本机模式下还支持填个人访问令牌全自动建表（完全不用打开 SQL 编辑器），从桌面「高项每日打卡」快捷方式打开即可使用。</div>') +
-      '</div>' +
-      '<div class="modal-actions"><button class="btn btn-sm" id="closeSupaBtn2">关闭</button></div>';
+    bodyHtml += '<div class="modal-actions"><button class="btn btn-sm" id="closeSupaBtn2">关闭</button></div>';
     showModal(bodyHtml);
 
     document.getElementById('closeSupaBtn').addEventListener('click', closeModal);
@@ -1561,45 +1557,7 @@
         beginAutoInitFlow(true, urlIn);
       });
     });
-    // point SQL editor button to the configured project's SQL new-query page
-    (function () {
-      var urlVal = (cfg.url || '').trim();
-      var mRef = urlVal.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-      var link = document.getElementById('openSqlEditorBtn');
-      if (link && mRef) link.href = 'https://supabase.com/dashboard/project/' + mRef[1] + '/sql/new';
-    })();
-    document.getElementById('copySbSqlBtn').addEventListener('click', function () {
-      var sqlText = window.GK_SUPABASE_SQL || '';
-      if (!sqlText) { toast('未找到内置 SQL，请直接打开 supabase/schema.sql'); return; }
-      // save current url/key edits first so SQL editor button tracks latest URL
-      try { GKSupa.setConfig(document.getElementById('sbUrl').value, document.getElementById('sbKey').value); } catch (e) {}
-      function doneCopy() {
-        toast('✅ 建表 SQL 已复制到剪贴板！点「打开 SQL Editor」粘贴后点 Run');
-        var mb = document.getElementById('copySbSqlBtn');
-        if (mb) { mb.textContent = '✅ 已复制（去粘贴运行）'; setTimeout(function () { mb.textContent = '📋 一键复制建表 SQL'; }, 3500); }
-        // refresh SQL editor link ref
-        var u2 = document.getElementById('sbUrl').value.trim();
-        var m2 = u2.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-        var lk = document.getElementById('openSqlEditorBtn');
-        if (lk && m2) lk.href = 'https://supabase.com/dashboard/project/' + m2[1] + '/sql/new';
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(sqlText).then(doneCopy).catch(function () { fallbackCopy(sqlText, doneCopy); });
-      } else {
-        fallbackCopy(sqlText, doneCopy);
-      }
-      function fallbackCopy(text, cb) {
-        var ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.cssText = 'position:fixed;top:-999px;left:-999px;opacity:0';
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); cb(); } catch (e) { toast('浏览器拦截自动复制，请手动打开 supabase/schema.sql 复制'); }
-        document.body.removeChild(ta);
-      }
-    });
-
-        function getCreds(silent) {
+    function getCreds(silent) {
       var emEl = document.getElementById('sbEmail');
       var pwEl = document.getElementById('sbPass');
       var urlEl = document.getElementById('sbUrl');
@@ -1656,8 +1614,6 @@
           else setMsg('注册失败：' + e.message);
         }
       });
-      var quickInitBtn = document.getElementById('quickAutoInitBtn');
-      if (quickInitBtn) quickInitBtn.addEventListener('click', function () { beginAutoInitFlow(true); });
     } else {
       document.getElementById('sbSyncNowBtn').addEventListener('click', async function () {
         var m = document.getElementById('sbMsg'); if (m) m.textContent = '正在同步（合并两边较新记录）…';
@@ -1670,8 +1626,6 @@
           else if (m) m.textContent = '同步失败：' + e.message;
         }
       });
-      var quickInitBtn2 = document.getElementById('quickAutoInitBtn');
-      if (quickInitBtn2) quickInitBtn2.addEventListener('click', function () { beginAutoInitFlow(true); });
       document.getElementById('sbUploadOnlyBtn').addEventListener('click', async function () {
         var m = document.getElementById('sbMsg'); if (m) m.textContent = '正在全量上传本机记录到云端…';
         try {
@@ -1735,7 +1689,7 @@
         }
         render();
       } catch (e) {
-        if (msgEl) msgEl.textContent = '自动建表失败：' + e.message + '（也可改用上方「一键自动初始化」按钮）';
+        if (msgEl) msgEl.textContent = '自动建表失败：' + e.message + '（也可清空令牌后重新点「保存连接配置」走自动建表引导）';
       } finally {
         btn.disabled = false;
       }
@@ -1760,17 +1714,6 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(cb).catch(function () { fallback(text, cb); });
     } else fallback(text, cb);
-  }
-
-  function buildSqlEditorUrlForProject(prefillCompact) {
-    var u = (document.getElementById('sbUrl') && document.getElementById('sbUrl').value) || (window.GKSupa ? GKSupa.getConfig().url : '') || '';
-    var m = u.trim().match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
-    var base = m ? ('https://supabase.com/dashboard/project/' + m[1] + '/sql/new') : 'https://supabase.com/dashboard';
-    if (prefillCompact && window.GK_SUPABASE_SQL) {
-      var compact = window.GK_SUPABASE_SQL.split('\n').filter(function (l) { return l.trim().indexOf('--') !== 0; }).join('\n');
-      return base + '?sql=' + encodeURIComponent(compact);
-    }
-    return base;
   }
 
   function buildSqlUrlWithRef(prefill, customUrl) {
